@@ -1,0 +1,246 @@
+// The WhatsApp AI assistant on Desk's data: Ankit's commands and AI instructions change Desk's records,
+// team taps / words update tasks, Ankit hears it, the schedule chases on Desk's cadence, connectors reach the same brain.
+// Data store in memory, the two MongoDB models stubbed, WhatsApp and the AI faked.
+import test from "node:test";
+import assert from "node:assert/strict";
+
+process.env.DESK_MEMORY_DB = "1";
+process.env.DESK_PASSWORD = "x";
+process.env.JWT_SECRET = "x".repeat(40);
+process.env.AUTO_CLOSE = "true";
+process.env.WA_PHONE_NUMBER_ID = "111";
+process.env.WA_ACCESS_TOKEN = "tok";
+process.env.OWNER_PHONE = "919999900000";
+process.env.ANTHROPIC_API_KEY = "test-key"; // AI "configured"; calls go to the fake below
+
+const OWNER = "919999900000";
+const PRAVEEN = "918000000001";
+const SACHIN = "918000000002";
+
+// --- WhatsApp: record every send instead of calling Meta ---
+const sent = [];
+let wamid = 0;
+globalThis.fetch = async (url, opts) => {
+  const body = JSON.parse(opts.body);
+  sent.push(body);
+  return new Response(JSON.stringify({ messages: [{ id: "wamid.OUT" + ++wamid }] }), { status: 200 });
+};
+const lastTo = (phone) => [...sent].reverse().find((b) => b.to === phone);
+const textOf = (b) => (b.type === "interactive" ? b.interactive.body.text : b.text ? b.text.body : "");
+
+const store = await import("../src/lib/store.js");
+const { Reply } = await import("../src/models/Reply.js");
+const { Outbox } = await import("../src/models/Outbox.js");
+const { setFakeAI } = await import("../src/lib/ai.js");
+const { handleOwner } = await import("../src/lib/assistant/owner.js");
+const { storeInbound, processReply } = await import("../src/lib/replies.js");
+const { sendReminders } = await import("../src/lib/scheduler.js");
+const conn = await import("../src/lib/connector.js");
+const D = await import("../src/lib/desk.js");
+
+// --- tiny in-memory stand-ins for the two models ---
+const replies = [];
+const outbox = [];
+const match = (r, f) =>
+  Object.entries(f).every(([k, v]) =>
+    k === "$or" ? v.some((x) => match(r, x)) : v && typeof v === "object" && "$ne" in v ? JSON.stringify(r[k]) !== JSON.stringify(v.$ne) : r[k] === v
+  );
+const q = (rows) => {
+  const api = {
+    sort: (s) => {
+      const [k, d] = Object.entries(s)[0];
+      rows = [...rows].sort((a, b) => (a[k] > b[k] ? d : a[k] < b[k] ? -d : 0));
+      return api;
+    },
+    limit: (n) => ((rows = rows.slice(0, n)), api),
+    lean: async () => rows,
+    then: (ok, no) => Promise.resolve(rows).then(ok, no),
+  };
+  return api;
+};
+const first = (rows) => {
+  const inner = q(rows);
+  const api = { sort: (s) => (inner.sort(s), api), lean: async () => (await inner.lean())[0] || null, then: (ok, no) => inner.lean().then((r) => r[0] || null).then(ok, no) };
+  return api;
+};
+let n = 0;
+const mk = (o) => {
+  const r = { _id: "id" + ++n, status: "new", media: [], quotedTaskCodes: [], lastSentTaskCodes: [], taskCodes: [], buttons: [], createdAt: new Date(Date.now() + n), ...o };
+  r.save = async () => r;
+  return r;
+};
+Reply.exists = async (f) => replies.some((r) => match(r, f));
+Reply.create = async (o) => (replies.push(mk(o)), replies.at(-1));
+Reply.findOne = (f) => first(replies.filter((r) => match(r, f)));
+Reply.findById = async (id) => replies.find((r) => r._id === id) || null;
+Outbox.create = async (o) => (outbox.push(mk(o)), outbox.at(-1));
+Outbox.findOne = (f) => first(outbox.filter((r) => match(r, f)));
+Outbox.find = (f) => q(outbox.filter((r) => match(r, f)));
+
+// --- AI: answer by what the prompt is for ---
+let ownerAnswer = {},
+  statusAnswer = {},
+  chatAnswer = "";
+const prompts = [];
+setFakeAI(async (system, user) => {
+  prompts.push({ system, user });
+  if (system.includes("A team member of Ankit's")) return statusAnswer;
+  if (system.includes("Facts you may use")) return { text: chatAnswer };
+  return ownerAnswer;
+});
+
+// --- Desk data, as the UI stores it ---
+const T = D.today();
+await store.set("config", "main", { phones: { Praveen: PRAVEEN, Sachin: SACHIN }, seq: 94 });
+await store.set("matters", "k95", { no: 95, title: "Sudhir – GST return Oct", next: "File GSTR-3B", with: "Praveen", area: "Sudhir", kind: "effort", status: "open", sent: true, notes: "20 Nov: added", p: "P2" });
+await store.set("matters", "k12", { no: 12, title: "Call Rajnish – EPC data", with: "Ankit", area: "EPC", kind: "call", status: "open", sent: true, notes: "", p: "P1" });
+// Team member has written in the last 24 h, so free-form messages and buttons are allowed
+replies.push(mk({ wamid: "old1", phone: PRAVEEN, name: "Praveen", receivedAt: new Date(), status: "closed" }));
+replies.push(mk({ wamid: "old2", phone: SACHIN, name: "Sachin", receivedAt: new Date(), status: "closed" }));
+
+const task = async (no) => (await D.allTasks()).find((m) => m.no === no);
+const empty = { chat: false, tasks: [], events: [], updates: [], deletes: [], replies: [], memories: [], unclear: [] };
+
+test("commands work without AI: list, details, T12 done", async () => {
+  const l = await handleOwner("list");
+  assert.match(l.reply, /\*On you \(1\)\*/);
+  assert.match(l.reply, /1\. A12 Call Rajnish – EPC data ⚡/);
+  assert.match(l.reply, /Praveen: T95 Sudhir – GST return Oct/);
+  assert.deepEqual(l.codes, ["A12"]);
+  assert.match((await handleOwner("T95")).reply, /\*T95\* Sudhir – GST return Oct\n→ File GSTR-3B\nWith Praveen/);
+  // "1 done" on the list he was sent
+  const r = await handleOwner("1 done", { contextCodes: l.codes });
+  assert.match(r.reply, /✅ \*A12\* Call Rajnish/);
+  const m = await task(12);
+  assert.equal(m.status, "done");
+  assert.match(m.notes, new RegExp("^" + D.fmtD(T) + ": done – told on WhatsApp"));
+  assert.equal(prompts.length, 0, "no AI call for fixed commands");
+  assert.match((await handleOwner("A12 reopen")).reply, /reopened/);
+});
+
+test("AI: a task for Praveen is added the Desk way and sent to him with Done / Working / Remark", async () => {
+  ownerAnswer = { ...empty, tasks: [{ who: "praveen", kind: "effort", title: "Areeb – GST registration", next: "File GST registration for Areeb with the rent deed and PAN", area: "Other clients", contact: "Areeb", date: D.addD(T, 2), p: "P1", match: "" }] };
+  const r = await handleOwner("Praveen ko bolo Areeb ka GST registration file kare, rent deed aur PAN ke saath, parso tak, urgent");
+  const m = (await D.allTasks()).find((x) => x.title === "Areeb – GST registration");
+  assert.ok(m, "task created");
+  assert.equal(m.no, 96, "numbered after config seq / highest number");
+  assert.equal(m.with, "Praveen");
+  assert.equal(m.p, "P1");
+  assert.equal(m.sent, true, "sent by the bot");
+  assert.equal(m.sentAt, T);
+  assert.match(m.notes, /sent to Praveen on WhatsApp \(via bot\)\n.*added via WhatsApp/);
+  assert.equal((await store.get("config", "main")).data.seq, 96);
+  const msg = lastTo(PRAVEEN);
+  assert.equal(msg.type, "interactive");
+  assert.match(textOf(msg), /^Hi Praveen Ji, hope you're doing well\.\n\nCould you please file GST registration for Areeb with the rent deed and PAN, by .* \(a bit urgent\)\? \[T96\]/);
+  assert.deepEqual(msg.interactive.action.buttons.map((b) => b.reply.id), ["st:T96:done", "st:T96:working", "st:T96:remark"]);
+  assert.match(r.reply, /Done, Ankit\.\n➕ \*T96\* Areeb – GST registration · Praveen · Other clients .* – sent ✅/);
+  assert.deepEqual(outbox.at(-1).taskCodes, ["T96"]);
+});
+
+test("AI: updates, a hand-over, a calendar item and a memory in one message", async () => {
+  ownerAnswer = {
+    ...empty,
+    updates: [
+      { code: "T95", status: null, date: D.addD(T, 3), who: null, next: null, title: null, p: "P1", note: "client sent the purchase register" },
+      { code: "A12", status: null, who: "Sachin", next: "Call Rajnish and get the EPC data in Excel" },
+    ],
+    events: [{ title: "Imran – CAT hearing", date: D.addD(T, 5), time: "11:00", type: "Hearing", area: "Litigation", where: "CAT Delhi", notes: "" }],
+    memories: ["Does not take calls after 9 PM"],
+  };
+  const r = await handleOwner("T95 ki date 3 din baad, urgent, client ne purchase register bhej diya. A12 Sachin karega. Imran ki hearing 5 din baad 11 baje CAT Delhi. Remember I don't take calls after 9");
+  const t95 = await task(95);
+  assert.equal(t95.date, D.addD(T, 3));
+  assert.equal(t95.p, "P1");
+  assert.match(t95.notes, /new date .*; client sent the purchase register/);
+  const a12 = await task(12);
+  assert.equal(a12.with, "Sachin");
+  assert.equal(a12.sent, true, "handed-over task went to Sachin");
+  assert.match(textOf(lastTo(SACHIN)), /Call Rajnish and get the EPC data in Excel.*\[T12\]/s);
+  const ev = (await D.allEvents()).find((e) => e.title === "Imran – CAT hearing");
+  assert.equal(ev.time, "11:00");
+  assert.equal(ev.type, "Hearing");
+  assert.match(r.reply, /📅 .* 11:00 – Imran – CAT hearing \(Hearing\)/);
+  assert.match(r.reply, /🧠 Noted: Does not take calls after 9 PM/);
+  // remembered facts ride in the next prompt
+  ownerAnswer = { ...empty, chat: true };
+  chatAnswer = "You have one task on you.";
+  await handleOwner("kya pending hai?");
+  assert.ok(prompts.some((p) => p.system.includes("Does not take calls after 9 PM")));
+});
+
+test("conversation is answered from Desk's data; delete asks first; unclear is followed up", async () => {
+  ownerAnswer = { ...empty, chat: true };
+  chatAnswer = "*On you*\n• nothing urgent.";
+  assert.equal((await handleOwner("good morning")).reply, "*On you*\n• nothing urgent.");
+  assert.match(prompts.at(-1).system, /With team: .*T95 Sudhir – GST return Oct/);
+
+  const ask = await handleOwner("T95 delete");
+  assert.match(ask.reply, /Delete this\?\n🗑 \*T95\*/);
+  assert.ok(await task(95), "not deleted yet");
+  assert.match((await handleOwner("yes")).reply, /deleted/);
+  assert.equal(await task(95), undefined);
+
+  ownerAnswer = { ...empty, unclear: ["send the notice reply"] };
+  assert.match((await handleOwner("send the notice reply")).reply, /who is it for, or when\?/);
+  ownerAnswer = { ...empty, tasks: [{ who: "Ankit", kind: "effort", title: "Notice reply – send", next: "Send the notice reply", area: "Litigation", contact: "", date: "", p: "P2", match: "" }] };
+  await handleOwner("mere liye");
+  assert.match(prompts.at(-1).user, /^EARLIER \(not understood\): send the notice reply\nNOW: mere liye/);
+});
+
+test("team: a Done tap closes the task and Ankit hears it at once", async () => {
+  const r = await storeInbound({ id: "in1", from: PRAVEEN, type: "interactive", interactive: { type: "button_reply", button_reply: { id: "st:T96:done", title: "✅ Done" } } });
+  const out = await processReply(r);
+  assert.deepEqual(out, { outcome: "closed", codes: ["T96"] });
+  assert.equal((await task(96)).status, "done");
+  assert.match(textOf(lastTo(OWNER)), /\*Praveen\*: ✅ Done – T96 Areeb – GST registration/);
+});
+
+test("team: words the rules cannot place are read by AI – working / stuck notes land on the task", async () => {
+  const t = await D.addTask({ title: "HoldPoint – boom barrier quote", next: "Get the boom barrier quote from Galaxy", with: "Sachin", area: "HoldPoint" });
+  outbox.push(mk({ messageId: "wamid.S1", phone: SACHIN, taskCodes: ["T12", "T" + t.no] }));
+  statusAnswer = { updates: [{ code: "T12", status: "working", stuck_on: null, note: "will share by tomorrow" }, { code: "T" + t.no, status: "stuck", stuck_on: "ankit", note: "needs approval of the rate" }], other: null };
+  const out = await processReply(await storeInbound({ id: "in2", from: SACHIN, type: "text", text: { body: "Rajnish wala kal tak, quote ke liye sir ka approval chahiye" } }));
+  assert.equal(out.outcome, "noted");
+  assert.match((await task(12)).notes, /Sachin: working – will share by tomorrow \(WhatsApp\)/);
+  assert.match((await task(t.no)).notes, /Sachin: stuck, waiting on Ankit – needs approval of the rate/);
+  assert.match(textOf(lastTo(OWNER)), /⏳ Working – T12[\s\S]*🚧 Stuck, waiting on Ankit/);
+  assert.equal((await store.list("replies")).length, 0, "nothing left for Replies to check");
+});
+
+test("team: Remark tap takes the next message as a remark for Ankit", async () => {
+  await processReply(await storeInbound({ id: "in3", from: SACHIN, type: "interactive", interactive: { button_reply: { id: "st:T12:remark", title: "✍️ Remark" } } }));
+  assert.match(textOf(lastTo(SACHIN)), /Please type your remark on T12/);
+  const out = await processReply(await storeInbound({ id: "in4", from: SACHIN, type: "text", text: { body: "Rajnish is travelling till Monday" } }));
+  assert.deepEqual(out, { outcome: "noted", codes: ["T12"] });
+  assert.match((await task(12)).notes, /remark from Sachin: Rajnish is travelling till Monday/);
+  assert.match(textOf(lastTo(OWNER)), /remark on T12/);
+});
+
+test("schedule: reminders follow Desk's cadence and are recorded like Desk's Remind button", async () => {
+  const t = await D.addTask({ title: "Ryan – TDS return Q2", next: "File the Q2 TDS return", with: "Praveen", area: "Ryan", date: D.addD(T, -1) });
+  await D.patchTask(t, { sent: true, sentAt: D.addD(T, -3), updated: D.addD(T, -3) + "T10:00:00.000Z" });
+  await store.update("matters", t.id, { notes: "earlier: sent", updated: D.addD(T, -3) + "T10:00:00.000Z" });
+  const done = await sendReminders();
+  assert.deepEqual(done, ["Praveen (1)"]);
+  assert.match(textOf(lastTo(PRAVEEN)), /Just wanted to check how this is going:\n\n1\. File the Q2 TDS return – was due .* \[T\d+\]/);
+  const m = (await D.allTasks()).find((x) => x.id === t.id);
+  assert.equal(m.rem, 1);
+  assert.equal(m.remAt, T);
+  const c = (await store.get("config", "main")).data;
+  assert.equal(c.reminded.Praveen, T);
+  assert.deepEqual(c.remlog.Praveen, [T]);
+  assert.deepEqual(await sendReminders(), [], "not again the same day");
+});
+
+test("connectors and MCP reach the same brain", async () => {
+  const a = await conn.add_task({ title: "Firm – renew DSC", who: "Ankit", kind: "effort", area: "Firm", priority: "P1" });
+  assert.match(a.lines[0], /➕ \*A\d+\* Firm – renew DSC · yours/);
+  const code = a.lines[0].match(/\*(A\d+)\*/)[1];
+  const u = await conn.update_task({ code, status: "done" });
+  assert.match(u.lines[0], /closed ✅/);
+  const { tasks } = await conn.list_tasks({ status: "open", who: "Sachin" });
+  assert.ok(tasks.every((x) => x.who === "Sachin") && tasks.length >= 1);
+  const said = await conn.assistant({ text: "help" });
+  assert.match(said.reply, /Ankit's desk assistant/);
+});

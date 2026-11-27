@@ -1,0 +1,15 @@
+{
+  "name": "ankit-desk",
+  "private": true,
+  "scripts": {
+    "setup": "npm --prefix server install && npm --prefix client install",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "demo": "DESK_MEMORY_DB=1 npm --prefix server start",
+    "test": "npm --prefix server test",
+    "sync-desk": "node scripts/sync-legacy.mjs",
+    "check": "node server/scripts/check-desk.mjs"
+  }
+}

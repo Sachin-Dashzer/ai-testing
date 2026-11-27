@@ -1,0 +1,93 @@
+import { Router } from "express";
+import { cfg } from "../config.js";
+import { handleOwner } from "../lib/assistant/owner.js";
+import * as D from "../lib/desk.js";
+import { messageText, processReply, storeInbound } from "../lib/replies.js";
+import * as store from "../lib/store.js";
+import { toOwner, validSignature } from "../lib/whatsapp.js";
+import { Outbox } from "../models/Outbox.js";
+
+/**
+ * Meta WhatsApp Cloud API webhook.
+ * In Meta > WhatsApp > Configuration set:
+ *   Callback URL: PUBLIC_URL/whatsapp/webhook
+ *   Verify token: WA_VERIFY_TOKEN
+ *   Subscribe to: messages
+ *
+ * Messages from Ankit's own number (OWNER_PHONE, or "Your number" in Desk) go to the AI assistant,
+ * which adds / updates / closes tasks in Desk. Everyone else is a team member replying about tasks.
+ */
+const r = Router();
+
+r.get("/webhook", (req, res) => {
+  if (req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === cfg.wa.verifyToken) {
+    return res.status(200).send(req.query["hub.challenge"]);
+  }
+  res.sendStatus(403);
+});
+
+/** One message from Ankit: understand it, change Desk, answer him. */
+export async function ownerMessage(msg, owner) {
+  if (await store.get("_seen", msg.id)) return null; // Meta retries
+  await store.set("_seen", msg.id, { at: new Date().toISOString() });
+  const team = D.teamOf(await D.deskConfig());
+  const { text, voice, media } = await messageText(msg, ["Ankit", ...team]);
+  if (!text) {
+    const why = media.includes("voice note") ? "I could not read that voice note. Please send it again or type it." : "Please send a text or a voice note.";
+    await toOwner(owner, why);
+    return { reply: why };
+  }
+  // What he swiped onto, or the list he was just sent (so "1 done" works)
+  let quotedText = "",
+    contextCodes = [];
+  try {
+    const qid = msg.context && msg.context.id;
+    if (qid) {
+      const q = await Outbox.findOne({ messageId: qid }).lean();
+      if (q) (quotedText = q.text || ""), (contextCodes = q.taskCodes || []);
+    } else {
+      const last = await Outbox.findOne({ phone: owner, kind: "owner" }).sort({ createdAt: -1 }).lean();
+      if (last && /^\*On you/.test(last.text || "") && Date.now() - new Date(last.createdAt).getTime() < 12 * 3600 * 1000) contextCodes = last.taskCodes || [];
+    }
+  } catch {
+    /* no outbox (demo mode) */
+  }
+  const out = await handleOwner(text, { quotedText, contextCodes });
+  const reply = (voice ? `🎙 _“${text.slice(0, 300)}”_\n\n` : "") + out.reply;
+  await toOwner(owner, reply, out.codes || []);
+  console.log(`[assistant] Ankit: "${text.slice(0, 80)}" → ${out.reply.split("\n")[0].slice(0, 80)}`);
+  return out;
+}
+
+r.post("/webhook", async (req, res) => {
+  if (!validSignature(req.rawBody, req.get("x-hub-signature-256"))) return res.sendStatus(401);
+  res.sendStatus(200); // answer Meta fast; work continues below
+  try {
+    for (const entry of req.body.entry || []) {
+      for (const ch of entry.changes || []) {
+        const v = ch.value || {};
+        const names = Object.fromEntries((v.contacts || []).map((c) => [c.wa_id, c.profile && c.profile.name]));
+        for (const msg of v.messages || []) {
+          try {
+            const owner = D.ownerPhone(await D.deskConfig());
+            if (owner && D.digits(msg.from) === owner) {
+              await ownerMessage(msg, owner);
+              continue;
+            }
+            const reply = await storeInbound(msg, names[msg.from]);
+            if (reply) {
+              const out = await processReply(reply);
+              console.log(`[reply] ${reply.name}: "${reply.text}" → ${out.outcome} ${out.codes.join(",")}`);
+            }
+          } catch (e) {
+            console.error("[webhook] message failed", msg.id, e);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[webhook]", e);
+  }
+});
+
+export default r;
