@@ -134,6 +134,18 @@ Every reply carries task codes, so he can act on them. Swipe-reply works: "this 
 - MCP (claude.ai connector, `PUBLIC_URL/mcp/<CONNECTOR_TOKEN>`): `ask_desk` (plain-language instruction), `list_tasks`, `add_task`, `update_task`, `add_event`, plus `send_tasks`, `list_replies`, `ack_replies`.
 - REST with `Authorization: Bearer <CONNECTOR_TOKEN>`: `POST /api/connector/assistant {"text": "..."}`, `GET /api/connector/tasks?status=open&who=Praveen`, `POST /api/connector/add_task`, `/update_task`, `/add_event`. Signed-in Desk: `POST /api/bot/assistant`.
 
+## Health check (is everything working?)
+
+`server/scripts/check-desk.mjs` tests every feature and prints PASS / FAIL / WARN / SKIP for each.
+
+```bash
+npm run check                                   # self-test: real server, throwaway database, fake WhatsApp + AI – safe, free
+npm run check -- --live https://desk.phmgindia.com   # live server, read-only, plus whether the Meta / OpenAI / Anthropic / MongoDB keys work
+npm run check -- --config                       # only check server/.env
+```
+
+The self-test covers the server and Desk screen files, login and security, the data API and live updates, AI suggestions, sending from Desk (24-hour window and template), team replies (rules, AI, buttons, remark, voice, duplicates, unknown numbers), Ankit's assistant (commands, add / update / hand over / calendar / delete / chat / memory / voice / swipe-reply / follow-up / failed sends), the schedule, and the REST and MCP connectors. Exit code 1 means something failed; add `--verbose` for details. For the template check in `--live`, add `WA_WABA_ID` to the .env file.
+
 ## Moving Ankit's data across
 
 1. Export each collection from the claude.ai Desk (Claude can do this) as `matters.json`, `events.json`, `posts.json`, `netev.json`, `netppl.json` and `config.json`. Each file is an array of records with an `id`.
@@ -154,6 +166,17 @@ npm run build
 ```
 
 ## Deploy
+
+### On Vercel
+`vercel.json` makes Vercel build the root `Dockerfile` as one container (preset **Container**) and calls `/api/cron` every 5 minutes.
+1. Import the repo, choose Application Preset **Container** (not "Services", not client/server separately), root `./`.
+2. Environment Variables: everything from `server/.env`, plus `SCHEDULER=cron`, `WEBHOOK_SYNC=true` and a long random `CRON_SECRET`. Leave `PORT` out (the image listens on 80, as Vercel expects) or set `PORT=80`.
+3. Deploy, then set `PUBLIC_URL` to the production address (or your domain) and redeploy; point Meta's webhook to `PUBLIC_URL/whatsapp/webhook`.
+4. Check: `npm run check -- --live https://<your address>`.
+
+On Vercel the server sleeps when idle: the schedule runs from Vercel Cron (calendar pings are up to 5 minutes coarse), each WhatsApp message is finished before Meta is answered, and open Desk screens also pick up changes made by other server instances (the server checks the database every 3 seconds while a screen is open).
+
+### Elsewhere
 
 - **Docker:** `docker build -t ankit-desk . && docker run -p 8080:8080 --env-file server/.env ankit-desk`
 - **Any Node host** (Render, Railway, a VPS with PM2): run `npm run setup && npm run build && npm start` behind HTTPS. Meta requires HTTPS for the webhook.

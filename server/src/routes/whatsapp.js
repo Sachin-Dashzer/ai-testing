@@ -61,7 +61,10 @@ export async function ownerMessage(msg, owner) {
 
 r.post("/webhook", async (req, res) => {
   if (!validSignature(req.rawBody, req.get("x-hub-signature-256"))) return res.sendStatus(401);
-  res.sendStatus(200); // answer Meta fast; work continues below
+  // Always-on server: answer Meta at once and work afterwards.
+  // Vercel (WEBHOOK_SYNC): finish the work first – a sleeping function may never run what comes after the response.
+  // Duplicate deliveries are ignored either way, so a Meta retry is harmless.
+  if (!cfg.webhookSync) res.sendStatus(200);
   try {
     for (const entry of req.body.entry || []) {
       for (const ch of entry.changes || []) {
@@ -88,6 +91,7 @@ r.post("/webhook", async (req, res) => {
   } catch (e) {
     console.error("[webhook]", e);
   }
+  if (cfg.webhookSync) res.sendStatus(200);
 });
 
 export default r;

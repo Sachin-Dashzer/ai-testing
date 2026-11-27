@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { checkPassword, issueToken, loginLimiter, requireUser } from "./lib/auth.js";
 import aiRoutes from "./routes/ai.js";
 import { botRoutes, connectorRoutes } from "./routes/bot.js";
+import cronRoutes from "./routes/cron.js";
 import dataRoutes from "./routes/data.js";
 import mcpRoutes from "./routes/mcp.js";
 import waRoutes from "./routes/whatsapp.js";
@@ -43,6 +44,7 @@ export function createApp() {
   });
 
   // Specific routers first – the generic data router below requires a signed-in user for everything under /api
+  app.use("/api/cron", cronRoutes);
   app.use("/api/connector", connectorRoutes);
   app.use("/api/bot", botRoutes);
   app.use("/api/ai", requireUser, aiRoutes);

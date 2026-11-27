@@ -15,7 +15,7 @@ import * as store from "./store.js";
 import { sendTasks, toOwner, waReady } from "./whatsapp.js";
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
-const LATE_OK_MIN = 30; // a slot missed by a restart still runs if we are at most this late
+const LATE_OK_MIN = 59; // a slot still runs up to this many minutes late (a restart, or a cron that fires every few minutes)
 
 export function workDay(spec, weekday) {
   const set = new Set();
@@ -101,13 +101,15 @@ async function eventPings(now) {
   }
 }
 
+/** Runs whatever is due now. Called every minute by the in-server timer, or by Vercel Cron through /api/cron. */
 export async function tick(at = new Date()) {
   const s = cfg.schedule;
+  const ran = [];
   const c = D.clock(at);
   const now = c.H * 60 + c.M;
   const T = D.today(at);
   await eventPings(now).catch((e) => console.error("[schedule] event pings", e.message));
-  if (!workDay(s.workDays, c.weekday)) return;
+  if (!workDay(s.workDays, c.weekday)) return ran;
   const slots = [
     [s.briefTime, "brief", () => sendBrief("brief", at)],
     [s.wrapTime, "wrap", () => sendBrief("wrap", at)],
@@ -121,16 +123,20 @@ export async function tick(at = new Date()) {
     if (!(await claim(`${T}|${job}@${hm.trim()}`))) continue;
     try {
       await fn();
+      ran.push(`${job}@${hm.trim()}`);
       console.log(`[schedule] ${job}@${hm} ran`);
     } catch (e) {
       console.error(`[schedule] ${job}@${hm} failed`, e);
+      ran.push(`${job}@${hm.trim()} FAILED: ${e.message}`);
     }
   }
+  return ran;
 }
 
 let timer = null;
 export function startScheduler() {
-  if (timer || !cfg.schedule.on) return;
+  if (timer) return;
+  if (!cfg.schedule.on) return console.log("[schedule] in-server timer off – the day runs from /api/cron (Vercel Cron)");
   const s = cfg.schedule;
   timer = setInterval(() => tick().catch((e) => console.error("[schedule]", e)), 60 * 1000);
   timer.unref();

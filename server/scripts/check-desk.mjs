@@ -207,6 +207,8 @@ async function selfTest() {
     WRAP_TIME: "19:00",
     REMIND_TIMES: "12:00",
     EVENT_REMIND_MIN: "15",
+    CRON_SECRET: "check-cron-secret",
+    WEBHOOK_SYNC: "false",
   });
   delete process.env.DESK_MEMORY_DB;
 
@@ -427,20 +429,46 @@ async function selfTest() {
     eq(r.status, 200, "stream status");
     const reader = r.body.getReader();
     const dec = new TextDecoder();
-    let buf = "";
+    let buf = "",
+      mark = Infinity;
     const got = (async () => {
       for (;;) {
         const { value, done } = await reader.read();
         if (done) return false;
         buf += dec.decode(value);
-        if (buf.includes('"coll":"posts"')) return true;
+        if (buf.length > mark && buf.slice(mark).includes('"coll":"posts"')) return true;
       }
     })().catch(() => false);
-    await sleep(100);
+    await sleep(300); // let the reconnect refresh burst pass
+    mark = buf.length;
     await http("/api/data/posts", { method: "POST", token, body: { title: "live" } });
     const yes = await Promise.race([got, sleep(3000).then(() => false)]);
     ctrl.abort();
     ok(yes, "no change event within 3 s");
+  });
+  await check("a change made on another server instance still reaches open screens", async () => {
+    const ctrl = new AbortController();
+    const r = await realFetch(`${base}/api/stream?token=${encodeURIComponent(token)}`, { signal: ctrl.signal });
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "",
+      mark = Infinity;
+    const got = (async () => {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return false;
+        buf += dec.decode(value);
+        if (buf.length > mark && buf.slice(mark).includes('"coll":"netppl"')) return true;
+      }
+    })().catch(() => false);
+    await sleep(3500); // first database poll takes its baseline
+    mark = buf.length;
+    // written straight to the database, the way another instance would – this instance's bus never hears it
+    const { Doc } = await import(pathTo("src/models/Doc.js"));
+    await Doc.create({ coll: "netppl", key: "other-instance", data: { name: "From elsewhere" } });
+    const yes = await Promise.race([got, sleep(8000).then(() => false)]);
+    ctrl.abort();
+    ok(yes, "no change event within 8 s");
   });
   await check("stream refuses without sign-in", async () => eq((await http("/api/stream")).status, 401, "status"));
 
@@ -672,7 +700,7 @@ async function selfTest() {
   });
   await check("voice note from Ankit is transcribed", async () => {
     AI.voice = "list";
-    has(await ask(null, "🎙", voice(OWNER)), "Reply “1 done”", "voice reply");
+    has(await ask(null, "🎙", voice(OWNER)), "*On you", "voice reply");
   });
   await check("swipe-reply passes the quoted message to the AI", async () => {
     const quoted = [...wa].reverse().find((b) => b.to === OWNER && /\*A\d+\*/.test(msgText(b)));
@@ -731,6 +759,16 @@ async function selfTest() {
     await S.sched.tick(now);
     eq(waSince(n, OWNER).filter((b) => msgText(b).includes("Bank call (check)")).length, 1, "pings");
   });
+  await check("/api/cron needs CRON_SECRET", async () => {
+    eq((await http("/api/cron")).status, 401, "no secret");
+    eq((await http("/api/cron", { token: "wrong" })).status, 401, "wrong secret");
+  });
+  await check("/api/cron runs the schedule (Vercel Cron)", async () => {
+    const r = await http("/api/cron", { token: "check-cron-secret" });
+    eq(r.status, 200, "status");
+    ok(r.json.ok && Array.isArray(r.json.ran), "answer: " + r.text.slice(0, 120));
+    eq((await http("/api/cron?token=check-cron-secret")).status, 200, "?token= form");
+  });
   await check("work days", () => {
     eq([S.sched.workDay("mon-sat", "sun"), S.sched.workDay("mon-sat", "wed"), S.sched.workDay("sat-mon", "sun"), S.sched.workDay("mon,thu", "thu")], [false, true, true, true], "workDay");
   });
@@ -764,7 +802,7 @@ async function selfTest() {
   };
   await check("MCP initialize", async () => ok((await mcp(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "check", version: "1" } })).result, "no result"));
   await check("MCP lists all 8 tools", async () => eq((await mcp(2, "tools/list", {})).result.tools.map((t) => t.name).sort(), ["ack_replies", "add_event", "add_task", "ask_desk", "list_replies", "list_tasks", "send_tasks", "update_task"], "tools"));
-  await check("MCP ask_desk works", async () => has((await mcp(3, "tools/call", { name: "ask_desk", arguments: { text: "list" } })).result.content[0].text, "Reply “1 done”", "ask_desk"));
+  await check("MCP ask_desk works", async () => has((await mcp(3, "tools/call", { name: "ask_desk", arguments: { text: "list" } })).result.content[0].text, "On you", "ask_desk"));
   await check("MCP list_tasks works", async () => ok(JSON.parse((await mcp(4, "tools/call", { name: "list_tasks", arguments: { status: "open" } })).result.content[0].text).tasks.length, "no tasks"));
 
   /* ================= Desk records stay valid for the screens ================= */
@@ -881,6 +919,12 @@ async function liveCheck(url) {
     const r = await get("/whatsapp/webhook", { method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": "sha256=00" }, body: "{}" });
     if (r.status === 200) throw new Error("accepted a forged call – set WA_APP_SECRET on the server");
     eq(r.status, 401, "status");
+  });
+  await check("/api/cron is locked (Vercel Cron needs CRON_SECRET)", async () => {
+    const r = await get("/api/cron");
+    if (r.status === 404) throw new Error("/api/cron not found – the server is running old code");
+    eq(r.status, 401, "status without secret");
+    if (!env.CRON_SECRET && /^cron|false$/i.test(env.SCHEDULER || "")) throw new Error("SCHEDULER is cron but CRON_SECRET is empty – the brief, wrap and reminders will never run");
   });
   await check("MCP connector answers", async () => {
     if (!env.CONNECTOR_TOKEN) skip("no CONNECTOR_TOKEN");

@@ -45,9 +45,18 @@ export const cfg = {
     notifyOwner: bool(process.env.NOTIFY_OWNER, true),
   },
 
+  // ---------- Hosting ----------
+  // On Vercel the server sleeps when idle and work after a response can be cut off, so the webhook
+  // finishes its work before answering Meta, and the schedule is driven by Vercel Cron (/api/cron).
+  onVercel: Boolean(process.env.VERCEL),
+  webhookSync: bool(process.env.WEBHOOK_SYNC, Boolean(process.env.VERCEL)),
+  // Secret for /api/cron. Vercel Cron sends it as "Authorization: Bearer <CRON_SECRET>" when the variable is set.
+  cronSecret: process.env.CRON_SECRET || "",
+
   // ---------- Daily schedule (IST) ----------
   schedule: {
-    on: bool(process.env.SCHEDULER, true),
+    // true = a timer inside the server (always-on hosts). "cron" or false = only /api/cron runs it (Vercel).
+    on: bool(process.env.SCHEDULER, !process.env.VERCEL),
     timezone: "Asia/Kolkata",
     workDays: process.env.WORK_DAYS || "mon-sat",
     briefTime: process.env.BRIEF_TIME ?? "09:00", // morning brief to Ankit ("" = off)
@@ -69,4 +78,5 @@ export function checkConfig() {
   if (!cfg.wa.appSecret) console.warn("WA_APP_SECRET not set – webhook signatures will NOT be checked. Set it before going live.");
   if (!cfg.anthropicKey && !cfg.assistant.openaiKey) console.warn("No ANTHROPIC_API_KEY or OPENAI_API_KEY – the WhatsApp assistant understands only fixed commands (help, list, T95 done …).");
   if (!cfg.assistant.openaiKey) console.warn("No OPENAI_API_KEY – voice notes cannot be transcribed.");
+  if (!cfg.schedule.on && !cfg.cronSecret) console.warn("Schedule runs only from /api/cron, but CRON_SECRET is not set – the brief, wrap and reminders will not run. Set CRON_SECRET.");
 }
