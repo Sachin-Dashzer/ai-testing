@@ -19,6 +19,9 @@ import { Outbox } from "../models/Outbox.js";
  */
 const r = Router();
 
+/** Older than this and Meta is re-delivering something from hours ago, not a live message. */
+const STALE_MIN = 15;
+
 r.get("/webhook", (req, res) => {
   if (req.query["hub.mode"] === "subscribe" && req.query["hub.verify_token"] === cfg.wa.verifyToken) {
     return res.status(200).send(req.query["hub.challenge"]);
@@ -28,8 +31,10 @@ r.get("/webhook", (req, res) => {
 
 /** One message from Ankit: understand it, change Desk, answer him. */
 export async function ownerMessage(msg, owner) {
-  if (await store.get("_seen", msg.id)) return null; // Meta retries
-  await store.set("_seen", msg.id, { at: new Date().toISOString() });
+  // One claim, no get-then-set: two concurrent Meta retries cannot both win.
+  if (!(await store.claim("_seen", msg.id, { at: new Date().toISOString() }))) return null;
+  const ageMin = msg.timestamp ? (Date.now() - Number(msg.timestamp) * 1000) / 60000 : 0;
+  const stale = ageMin > STALE_MIN;
   const team = D.teamOf(await D.deskConfig());
   const { text, voice, media } = await messageText(msg, ["Ankit", ...team]);
   if (!text) {
@@ -52,8 +57,17 @@ export async function ownerMessage(msg, owner) {
   } catch {
     /* no outbox (demo mode) */
   }
-  const out = await handleOwner(text, { quotedText, contextCodes });
-  const reply = (voice ? `🎙 _“${text.slice(0, 300)}”_\n\n` : "") + out.reply;
+  const out = await handleOwner(text, { quotedText, contextCodes, stale });
+  const late = Math.round(ageMin);
+  if (!out.reply) {
+    // An acknowledgement ("ok", "thanks"), or a late chat message: answering would only start a loop.
+    console.log(`[assistant] Ankit: "${text.slice(0, 80)}" → no reply needed (arrived ${late} min late)`);
+    return out;
+  }
+  const reply =
+    (voice ? `🎙 _“${text.slice(0, 300)}”_\n\n` : "") +
+    (stale ? `_(Your message from ${late} min ago reached me only now.)_\n\n` : "") +
+    out.reply;
   await toOwner(owner, reply, out.codes || []);
   console.log(`[assistant] Ankit: "${text.slice(0, 80)}" → ${out.reply.split("\n")[0].slice(0, 80)}`);
   return out;

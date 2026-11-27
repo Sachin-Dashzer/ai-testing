@@ -3,7 +3,7 @@
  * Ported from the Love chatbot's owner flow (Ai-chatbot-main/lib/bot.js ownerText/ownerCommand/codeCommand),
  * but it reads and writes Desk's own records, so the Desk screens show every change live.
  *
- *   handleOwner(text, { quotedText, contextCodes }) → { reply, codes }
+ *   handleOwner(text, { quotedText, contextCodes, stale }) → { reply, codes }
  *
  * Fixed commands are handled without AI (help, list, today, wrap, team, calendar, memory,
  * "T95 done", "done T95 A12", "T95 to Praveen", "T95 date fri", "T95 note …", "1 done" on a list).
@@ -23,6 +23,9 @@ const NAME = () => cfg.assistant.name;
 const CODE_RE = /^(?:[AT]\d{1,6}|#[a-z0-9]{6,})$/i;
 const DONE_WORDS = /^(done|closed?|complete[d]?|finished|ho gaya|ho gya|hogaya|kar diya|ok done)$/i;
 const YES = /^(yes|y|haan|han|ha|ok|okay|confirm|delete|kar do|haan delete)\b/i;
+// "ok", "thanks", "👍" - he is acknowledging, not asking for anything: nothing to do, nothing to say.
+const ACK =
+  /^(ok(ay)?|ok(ay)? (sure|thanks?|thank you|ji|done|noted)|k|kk|sure|fine|great|good|nice|cool|noted|got it|alright|thanks?|thank you|thx|ty|tnx|theek hai|thik hai|accha|achha|acha|haan ji|ji|hmm+|👍+|🙏+|👌+|✅|😊)[\s.!]*$/i;
 
 /* ---------- small state (follow-ups, delete confirmation) ---------- */
 async function getState() {
@@ -487,12 +490,14 @@ function askDelete(list, v) {
  * @param {{quotedText?:string, contextCodes?:string[]}} o  the message he swiped onto, and the task codes it carried in order
  * @returns {Promise<{reply:string, codes?:string[]}>}
  */
-export async function handleOwner(text, { quotedText = "", contextCodes = [] } = {}) {
+export async function handleOwner(text, { quotedText = "", contextCodes = [], stale = false } = {}) {
   text = String(text || "").trim();
   if (!text) return { reply: "Please send a text or a voice note." };
-  const v = await D.loadView();
   const state = await getState();
   const fresh = (at) => at && Date.now() - at < FOLLOWUP_MS;
+  // ...unless a delete is waiting, where "ok" means yes.
+  if (ACK.test(text) && !(state.pendingDelete && fresh(state.pendingDelete.at))) return { reply: "" };
+  const v = await D.loadView();
 
   // A pending delete waits for "yes"
   if (state.pendingDelete && fresh(state.pendingDelete.at)) {
@@ -534,6 +539,8 @@ export async function handleOwner(text, { quotedText = "", contextCodes = [] } =
   const nothing = !parsed.tasks.length && !parsed.events.length && !parsed.updates.length && !parsed.deletes.length && !parsed.replies.length && !parsed.memories.length;
   if (parsed.chat && nothing) {
     await setState({ ...state, unclear: null });
+    // Meta re-delivered an old message: answering an hours-old "kaise ho" helps nobody.
+    if (stale) return { reply: "" };
     return { reply: await chatReply(input, v) };
   }
 

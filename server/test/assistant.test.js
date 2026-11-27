@@ -35,6 +35,7 @@ const { Outbox } = await import("../src/models/Outbox.js");
 const { setFakeAI } = await import("../src/lib/ai.js");
 const { handleOwner } = await import("../src/lib/assistant/owner.js");
 const { storeInbound, processReply } = await import("../src/lib/replies.js");
+const { ownerMessage } = await import("../src/routes/whatsapp.js");
 const { sendReminders } = await import("../src/lib/scheduler.js");
 const conn = await import("../src/lib/connector.js");
 const D = await import("../src/lib/desk.js");
@@ -244,4 +245,32 @@ test("connectors and MCP reach the same brain", async () => {
   assert.ok(tasks.every((x) => x.who === "Sachin") && tasks.length >= 1);
   const said = await conn.assistant({ text: "help" });
   assert.match(said.reply, /Ankit's desk assistant/);
+});
+
+test("acknowledgements get no answer and never reach the AI", async () => {
+  const before = prompts.length;
+  for (const t of ["Ok sure", "ok", "thanks", "Thank you!", "👍", "theek hai", "noted"]) {
+    assert.equal((await handleOwner(t)).reply, "", `answered “${t}”`);
+  }
+  assert.equal(prompts.length, before, "an acknowledgement reached the AI");
+});
+
+test("a late message: chat is dropped, a real instruction is still carried out", async () => {
+  ownerAnswer = { ...empty, chat: true };
+  chatAnswer = "Good evening, Ankit.";
+  assert.equal((await handleOwner("Hii", { stale: true })).reply, "", "answered a stale greeting");
+
+  ownerAnswer = { ...empty, tasks: [{ who: "Ankit", kind: "call", title: "Call the bank", next: "", area: "Money", contact: "", date: "", p: "P2", match: "" }] };
+  const r = await handleOwner("call the bank", { stale: true });
+  assert.match(r.reply, /Call the bank/, "a late instruction lost its answer");
+  assert.ok((await D.allTasks()).some((x) => x.title === "Call the bank"), "a late instruction was not carried out");
+});
+
+test("the same Meta delivery three times over answers once", async () => {
+  const before = sent.length;
+  const msg = { id: "wamid.DUP1", from: OWNER, type: "text", text: { body: "help" }, timestamp: String(Math.floor(Date.now() / 1000)) };
+  await Promise.all([ownerMessage(msg, OWNER), ownerMessage(msg, OWNER), ownerMessage(msg, OWNER)]);
+  const answers = sent.slice(before).filter((b) => b.to === OWNER);
+  assert.equal(answers.length, 1, "a duplicate delivery was answered again");
+  assert.match(textOf(answers[0]), /desk assistant/);
 });

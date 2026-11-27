@@ -34,11 +34,7 @@ const minutes = (hm) => {
 };
 
 /** Claim a slot once per day. Returns false if it already ran (here or on another server). */
-async function claim(key) {
-  if (await store.get("_jobs", key)) return false;
-  await store.set("_jobs", key, { at: new Date().toISOString() });
-  return true;
-}
+const claim = (key) => store.claim("_jobs", key, { at: new Date().toISOString() });
 
 export async function sendBrief(kind = "brief", at = new Date()) {
   const c = await D.deskConfig();

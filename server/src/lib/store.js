@@ -73,6 +73,23 @@ export async function add(coll, data) {
   return { id: key, version: 1 };
 }
 
+/** True for the first caller only; false for every later or concurrent caller.
+    Relies on the unique {coll, key} index of the Doc model. */
+export async function claim(coll, key, data = {}) {
+  if (mem) {
+    if (mem.has(mk(coll, key))) return false;
+    mem.set(mk(coll, key), { coll, key, data: structuredClone(data), version: 1, updatedAt: new Date() });
+    return true;
+  }
+  try {
+    await Doc.create({ coll, key, data });
+    return true;
+  } catch (e) {
+    if (e && e.code === 11000) return false;
+    throw e;
+  }
+}
+
 export async function remove(coll, key) {
   if (mem) mem.delete(mk(coll, key));
   else await Doc.deleteOne({ coll, key });
