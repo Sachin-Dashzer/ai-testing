@@ -38,6 +38,19 @@ export function createApp() {
 
   app.get("/health", (req, res) => res.json({ ok: true }));
 
+  // Android app (TWA): proves the APK and this site are the same project, so Desk opens without a browser bar.
+  // TWA_FINGERPRINT is the signing key’s SHA-256, from: bubblewrap fingerprint list (several allowed, comma separated).
+  app.get("/.well-known/assetlinks.json", (req, res) => {
+    const prints = String(process.env.TWA_FINGERPRINT || "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (!prints.length) return res.status(404).json({ error: "no_android_app" });
+    res.json([
+      {
+        relation: ["delegate_permission/common.handle_all_urls"],
+        target: { namespace: "android_app", package_name: process.env.TWA_PACKAGE || "com.phmgindia.desk", sha256_cert_fingerprints: prints },
+      },
+    ]);
+  });
+
   app.post("/api/login", loginLimiter, (req, res) => {
     if (!checkPassword(req.body && req.body.password)) return res.status(401).json({ error: "wrong_password" });
     res.json({ token: issueToken() });
@@ -57,7 +70,16 @@ export function createApp() {
   const dist = path.resolve(here, "../../client/dist");
   if (fs.existsSync(dist)) {
     app.use(compression());
-    app.use(express.static(dist, { index: false, maxAge: "1h" }));
+    // The service worker is never cached, or a new build could not take over.
+    app.use(
+      express.static(dist, {
+        index: false,
+        maxAge: "1h",
+        setHeaders: (res, file) => {
+          if (file.endsWith("sw.js")) res.setHeader("Cache-Control", "no-cache");
+        },
+      })
+    );
     app.get(/^\/(?!api|whatsapp|mcp|health).*/, (req, res) => res.sendFile(path.join(dist, "index.html")));
   }
   return app;

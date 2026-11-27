@@ -51,6 +51,15 @@ Try it without MongoDB or WhatsApp: `npm run demo`. Tasks live in memory only an
 
 For development with hot reload: `npm run dev:server` and `npm run dev:client` (http://localhost:5173).
 
+## On your phone
+
+Desk installs from the browser – no app store, no second app to keep in step. Open `PUBLIC_URL` on the phone, sign in once, then:
+
+- **Android (Chrome):** ⋮ menu → *Install app* (Chrome also offers it on its own).
+- **iPhone (Safari):** Share → *Add to Home Screen*.
+
+It opens full screen with its own icon, stays signed in, and starts from a cached shell on a poor signal – tasks themselves are always fetched live, never served stale. The phone's back button moves between tabs. Installing needs HTTPS: over a plain `http://192.168.…` address the Desk still works, but the browser will not offer to install it, and dictation stays Chrome/Android only.
+
 Tests: `npm test`.
 
 ## Settings (server/.env)

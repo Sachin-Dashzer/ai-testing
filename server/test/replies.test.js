@@ -6,6 +6,12 @@ process.env.DESK_MEMORY_DB = "1";
 process.env.DESK_PASSWORD = "x";
 process.env.JWT_SECRET = "x".repeat(40);
 process.env.AUTO_CLOSE = "true";
+process.env.NODE_ENV = "test";
+// Nothing in this test may reach WhatsApp or an AI service, whatever is installed on this machine
+for (const k of ["WA_ACCESS_TOKEN", "WA_PHONE_NUMBER_ID", "OWNER_PHONE", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"]) delete process.env[k];
+globalThis.fetch = async (url) => {
+  throw new Error("test tried to call " + url);
+};
 
 const store = await import("../src/lib/store.js");
 const { Reply } = await import("../src/models/Reply.js");

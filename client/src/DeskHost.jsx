@@ -29,6 +29,17 @@ export default function DeskHost() {
         });
         ref.current.innerHTML = body;
 
+        // Phone back button: Desk already switches tab on hashchange, so give every tab a history entry.
+        if (!location.hash) history.replaceState(null, "", "#today");
+        document.addEventListener(
+          "click",
+          (ev) => {
+            const b = ev.target && ev.target.closest && ev.target.closest("[data-tab]");
+            if (b && b.dataset.tab) location.hash = b.dataset.tab;
+          },
+          true
+        );
+
         await installShim();
 
         const s = document.createElement("script");

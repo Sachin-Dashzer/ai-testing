@@ -87,7 +87,11 @@ function listText(v) {
   const on = v.mine().filter((m) => !m.wait).sort(v.ord);
   const wait = v.M.filter((m) => v.open(m) && !v.isTeam(m) && m.wait);
   const codes = on.map(v.code);
+  const tmOpen = v.team();
+  const later = v.laterL();
+  if (!on.length && !wait.length && !tmOpen.length && !later.length) return { reply: "Nothing open. A clear desk.", codes: [] };
   const L = [];
+  if (!on.length) L.push("*On you (0)*", "Nothing on you today.");
   if (on.length) {
     L.push(`*On you (${on.length})*`);
     on.slice(0, 25).forEach((m, i) => L.push(`${i + 1}. ${v.code(m)} ${m.title}${m.p === "P1" ? " ⚡" : ""}${v.dueTag(m)}`));
@@ -99,11 +103,9 @@ function listText(v) {
     L.push("", `*With team (${v.team().length})*`);
     tm.forEach(([n, x]) => L.push(`${n}: ` + x.sort(v.ord).slice(0, 6).map((m) => `${v.code(m)} ${m.title.slice(0, 40)}${v.late(m) ? " (late)" : ""}${m.sent === false ? " (not sent)" : ""}`).join(" · ") + (x.length > 6 ? ` +${x.length - 6}` : "")));
   }
-  const later = v.laterL();
   if (later.length) L.push("", `⏳ ${later.length} follow-up${later.length > 1 ? "s" : ""} later · next ${D.fmtD(later[0].date)}`);
-  if (!L.length) return { reply: "Nothing open. A clear desk.", codes: [] };
   L.push("", "_Reply “1 done” or “T95 done”._");
-  return { reply: L.join("\n").replace(/^\n+/, ""), codes };
+  return { reply: L.join("\n"), codes };
 }
 
 function teamText(v) {

@@ -1,4 +1,8 @@
-import "dotenv/config";
+import dotenv from "dotenv";
+
+// Never load the real server/.env while tests run (node --test sets NODE_TEST_CONTEXT in test processes):
+// a test must not reach the real WhatsApp number, AI account or database.
+if (!process.env.NODE_TEST_CONTEXT && process.env.NODE_ENV !== "test") dotenv.config();
 
 const bool = (v, d = false) => (v === undefined || v === "" ? d : /^(1|true|yes|on)$/i.test(String(v)));
 const digits = (v) => String(v || "").replace(/\D/g, "");

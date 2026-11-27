@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 process.env.DESK_MEMORY_DB = "1";
+process.env.NODE_ENV = "test"; // never load the real server/.env
 process.env.DESK_PASSWORD = "x";
 process.env.JWT_SECRET = "x".repeat(40);
 process.env.AUTO_CLOSE = "true";
