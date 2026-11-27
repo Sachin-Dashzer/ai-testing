@@ -58,6 +58,24 @@ Desk installs from the browser – no app store, no second app to keep in step. 
 - **Android (Chrome):** ⋮ menu → *Install app* (Chrome also offers it on its own).
 - **iPhone (Safari):** Share → *Add to Home Screen*.
 
+### The Android APK
+
+`android/` holds a Trusted Web Activity – an Android shell around the same live site, so there is only ever one app to keep in step. The signed APK is `android/app-release-signed.apk`: copy it to the phone and open it (Android asks once to allow installing from that app), and it needs Android 7.0 or newer).
+
+For it to open **without a browser address bar**, the site must publish the app’s signing key:
+
+1. Set `TWA_FINGERPRINT` (and `TWA_PACKAGE=com.phmgindia.desk`) in the server environment – on Vercel: Project → Settings → Environment Variables.
+2. Redeploy, then check `curl https://<your-host>/.well-known/assetlinks.json` returns the fingerprint.
+3. Reinstall the APK. Android verifies the link on first launch.
+
+Rebuild after changing the address, name or version in `android/twa-manifest.json`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File androiduild-apk.ps1
+```
+
+`android/android.keystore` signs the app and is **not** in git. Keep it: Android only accepts updates signed with the same key. For the Play Store, make a fresh key with a real password – the bundled one is for sideloading.
+
 It opens full screen with its own icon, stays signed in, and starts from a cached shell on a poor signal – tasks themselves are always fetched live, never served stale. The phone's back button moves between tabs. Installing needs HTTPS: over a plain `http://192.168.…` address the Desk still works, but the browser will not offer to install it, and dictation stays Chrome/Android only.
 
 Tests: `npm test`.

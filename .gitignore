@@ -3,6 +3,8 @@ client/dist/
 server/.env
 export/
 *.log
+android/*.apk
+android/*.aab
 android/*.keystore
 android/*.keystore.txt
 android/app/build/

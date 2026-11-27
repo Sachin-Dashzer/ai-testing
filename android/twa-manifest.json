@@ -1,6 +1,6 @@
 {
   "packageId": "com.phmgindia.desk",
-  "host": "desk.phmgindia.com",
+  "host": "ai-testing-jet.vercel.app",
   "name": "Ankit Desk",
   "launcherName": "Desk",
   "display": "standalone",
@@ -14,22 +14,27 @@
   "backgroundColor": "#F4F2EE",
   "enableNotifications": false,
   "startUrl": "/",
-  "iconUrl": "https://desk.phmgindia.com/icon-512.png",
-  "maskableIconUrl": "https://desk.phmgindia.com/icon-maskable-512.png",
+  "iconUrl": "https://ai-testing-jet.vercel.app/icon-512.png",
+  "maskableIconUrl": "https://ai-testing-jet.vercel.app/icon-maskable-512.png",
   "splashScreenFadeOutDuration": 300,
-  "signingKey": { "path": "./android.keystore", "alias": "desk" },
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "desk"
+  },
   "appVersionName": "1.0.0",
   "appVersionCode": 1,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://desk.phmgindia.com/manifest.webmanifest",
+  "webManifestUrl": "https://ai-testing-jet.vercel.app/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
-  "alphaDependencies": { "enabled": false },
+  "alphaDependencies": {
+    "enabled": false
+  },
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://desk.phmgindia.com/",
-  "minSdkVersion": 21,
+  "fullScopeUrl": "https://ai-testing-jet.vercel.app/",
+  "minSdkVersion": 24,
   "fingerprints": []
 }
