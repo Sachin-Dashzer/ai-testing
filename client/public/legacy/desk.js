@@ -181,6 +181,7 @@ function phSheet(n,id){
 /* rows */
 function chips(m,o={}){
   const c=[];
+  if(m.status==="done"&&code(m))c.push(`<span class="chip tcode">${esc(code(m))}</span>`);
   if(m.p==="P1"&&open(m))c.push('<span class="chip p1">P1</span>');
   if(m.date){const l=late(m);c.push(`<span class="chip ${l?"late":days(m.date)<=1?"soon":""}">${l?"Late · ":""}${esc(fmtD(m.date))}</span>`)}
   if(o.kind&&!isTeam(m))c.push(`<span class="chip k-${kindOf(m)}">${kindOf(m)==="call"?"Call":"Effort"}</span>`);
@@ -241,7 +242,8 @@ function tile(b){
 function miniRow(m,o){
   const l=late(m);const lead=o.who?`<b>${esc(m.with)}</b> · `:(o.lead&&m.contact&&!String(m.title).toLowerCase().includes(String(m.contact).toLowerCase())?`<b>${esc(m.contact)}</b> · `:"");
   const ac=acts(m);const am=amtOf(m);
-  return `<div class="mr ${l?"over":""} ${ac?"hasact":""}">${selMode&&open(m)?`<button class="mt" data-sel="${esc(m.id)}" aria-pressed="${sel.has(m.id)}" aria-label="Select: ${esc(m.title)}"><span class="sbx ${sel.has(m.id)?"on":""}">${sel.has(m.id)?"✓":""}</span></button>`:`<button class="mt" data-done="${esc(m.id)}" aria-label="Mark done: ${esc(m.title)}"><span></span></button>`}<button class="mb" data-open="${esc(m.id)}">${lead}${esc(m.title)}${m.p==="P1"?'<span class="ch2 p">P1</span>':""}${m.hold?`<span class="ch2 hld">on hold${m.holdWhy?" · "+esc(m.holdWhy):""} · check ${esc(fmtD(m.hold))}</span>`:m.date?`<span class="ch2 ${l?"l":""}">${l?"late ":""}${esc(fmtD(m.date))}</span>`:""}${isTeam(m)&&m.sent===false?'<span class="ch2 s">not sent</span>':""}${o.area?`<span class="ch2">${esc(m.area)}</span>`:""}${am?`<span class="ch2 a">₹${esc(inr(am))}</span>`:""}${m.wait&&!isTeam(m)?`<span class="ch2 w">waiting on ${esc(m.wait)}</span>`:""}${isTeam(m)&&m.rem?`<span class="ch2 ${m.rem>=3?"l":""}">reminded ${m.rem}×</span>`:""}</button>${ac}</div>`;
+  const dn=m.status==="done";
+  return `<div class="mr ${l?"over":""} ${ac?"hasact":""} ${dn?"closed":""}">${selMode&&open(m)?`<button class="mt" data-sel="${esc(m.id)}" aria-pressed="${sel.has(m.id)}" aria-label="Select: ${esc(m.title)}"><span class="sbx ${sel.has(m.id)?"on":""}">${sel.has(m.id)?"✓":""}</span></button>`:`<button class="mt" data-done="${esc(m.id)}" aria-label="${dn?"Reopen":"Mark done"}: ${esc(m.title)}" title="${dn?"Reopen "+esc(code(m)||m.title):"Mark done"}"><span>${dn?"✓":""}</span></button>`}<button class="mb" data-open="${esc(m.id)}">${dn&&code(m)?`<span class="ch2 tcode">${esc(code(m))}</span> `:""}${lead}${esc(m.title)}${m.p==="P1"?'<span class="ch2 p">P1</span>':""}${m.hold?`<span class="ch2 hld">on hold${m.holdWhy?" · "+esc(m.holdWhy):""} · check ${esc(fmtD(m.hold))}</span>`:m.date?`<span class="ch2 ${l?"l":""}">${l?"late ":""}${esc(fmtD(m.date))}</span>`:""}${isTeam(m)&&m.sent===false?'<span class="ch2 s">not sent</span>':""}${o.area?`<span class="ch2">${esc(m.area)}</span>`:""}${am?`<span class="ch2 a">₹${esc(inr(am))}</span>`:""}${m.wait&&!isTeam(m)?`<span class="ch2 w">waiting on ${esc(m.wait)}</span>`:""}${isTeam(m)&&m.rem?`<span class="ch2 ${m.rem>=3?"l":""}">reminded ${m.rem}×</span>`:""}${o.note&&lastNote(m)?`<span class="mnote">${esc(lastNote(m))}</span>`:""}</button>${ac}</div>`;
 }
 function fsec(cls,label,arr,o){
   if(!arr.length)return `<div class="fs fz"><div class="fsh ${cls}" style="width:100%"><span>${label}</span><i>none</i></div></div>`;
@@ -692,11 +694,13 @@ function vPeople(){
     return `<div class="pc"><div class="pch"><span class="av">${esc(n.replace(/^CA /,"").slice(0,1))}</span><span class="pn"><b>${esc(n)}</b><small>${x.length} open${un.length?" · "+un.length+" not sent":""}${x.filter(late).length?" · "+x.filter(late).length+" late":""} · ${esc(remindedAgo(n))}</small></span>
      ${un.length?(w.href?`<a class="btn wa sm" href="${esc(w.href)}" data-sentall="${esc(n)}">Send ${un.length}</a>`:`<button class="btn ghost sm" data-copyall="${esc(n)}">Copy ${un.length}</button>`):""}${r&&r.href?`<a class="btn ghost sm" href="${esc(r.href)}" data-remind="${esc(n)}">Remind</a>`:""}${pr.length?`<button class="btn ghost sm" data-gotreply="${esc(n)}">✓ Got reply</button>`:""}</div>
      ${pr.length?`<div class="rinfo"><span>🔔 ${esc(remindedAgo(n))}${remHist(n).length?" · "+remHist(n).length+" reminder"+(remHist(n).length>1?"s":"")+" so far":""} · next ${esc(nextRem(n))}</span><span class="cadb"><button data-cad="${esc(n)}|${({1:2,2:3,3:7,7:1})[cad(n)]||2}" title="Tap to change how often">every ${cad(n)}d ↻</button></span>${remHist(n).length?`<small>History: ${remHist(n).slice(0,6).map(d=>esc(fmtD(d))).join(", ")}</small>`:""}</div>`:""}
-     ${wt.length?`<div class="tsh w"><span>You're waiting on ${esc(n)}</span><i>${wt.length}</i></div>${wt.map(m=>miniRow(m,{area:1})).join("")}`:""}
-     ${x.length?`<div class="tsh t"><span>Tasks with ${esc(n)}</span><i>${x.length}</i></div>${x.sort((a,c)=>(a.sent===false?0:1)-(c.sent===false?0:1)||ord(a,c)).map(m=>miniRow(m,{area:1})).join("")}`:""}
+     ${wt.length?`<div class="tsh w"><span>You're waiting on ${esc(n)}</span><i>${wt.length}</i></div>${wt.map(m=>miniRow(m,{area:1,note:1})).join("")}`:""}
+     ${x.length?`<div class="tsh t"><span>Tasks with ${esc(n)}</span><i>${x.length}</i></div>${x.sort((a,c)=>(a.sent===false?0:1)-(c.sent===false?0:1)||ord(a,c)).map(m=>miniRow(m,{area:1,note:1})).join("")}`:""}
+     ${(()=>{const dn=M.filter(m=>m.status==="done"&&m.with===n).sort((a,c)=>String(c.updated||"").localeCompare(String(a.updated||""))).slice(0,3);
+       return dn.length?`<div class="tsh"><span>Recently done</span><i>${M.filter(m=>m.status==="done"&&m.with===n).length}</i></div>${dn.map(m=>miniRow(m,{area:1,note:1})).join("")}`:""})()}
      ${p?"":`<div style="display:flex;gap:6px;align-items:center;margin-top:8px"><input data-ph="${esc(n)}" inputmode="numeric" placeholder="WhatsApp number – 91XXXXXXXXXX" style="max-width:260px" aria-label="WhatsApp number for ${esc(n)}"><button class="btn sm" data-saveph="${esc(n)}">Save</button></div>`}</div>`};
   const my=String(CFG.myph||"").replace(/\D/g,"");
-  return `${remPanel()}<div class="bar" style="justify-content:flex-end"><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button></div>${names.length?names.sort((a,c)=>unc(c)-unc(a)||tc(c)-tc(a)).map(card).join(""):'<div class="empty">Nobody owes you anything right now. Give a task on Today with “Name: …”.</div>'}
+  return `${remPanel()}<div class="bar" style="justify-content:flex-end"><button class="btn ghost sm" data-st="done">Done tasks${(()=>{const k=M.filter(m=>m.status==="done").length;return k?` · ${k}`:""})()}</button><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button></div>${names.length?names.sort((a,c)=>unc(c)-unc(a)||tc(c)-tc(a)).map(card).join(""):'<div class="empty">Nobody owes you anything right now. Give a task on Today with “Name: …”.</div>'}
   <div class="pc" style="border-left-color:var(--accent)"><div class="pch"><span class="pn"><b>Your own briefs</b><small>${my?"opens your own chat":"add your number to open your own chat"}</small></span></div>
    <div class="bar" style="margin:8px 0 0"><a class="btn wa sm" href="${esc(waTo(my,msgBrief()))}">${IC.wa} Morning brief</a><a class="btn wa sm" href="${esc(waTo(my,msgWrap()))}">${IC.wa} Evening wrap</a><button class="btn ghost sm" data-tab="msg">All message types</button></div>
    ${my?"":`<div style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="myph" inputmode="numeric" placeholder="Your number – 91XXXXXXXXXX" style="max-width:240px" aria-label="Your WhatsApp number"><button class="btn sm" id="saveMy">Save</button></div>`}</div>`;
@@ -975,6 +979,7 @@ function vAll(){
   return review+`<div class="bar"><input id="q" type="search" placeholder="Search task, person, note…" value="${esc(allF.q)}" style="max-width:320px">
    <select id="fa" style="max-width:210px"><option value="">All areas</option>${AREAS().map(a=>`<option ${a===allF.a?"selected":""}>${esc(a)}</option>`).join("")}</select>
    <div class="seg">${[["open","Open"],["late","Late"],["stale","Stale"],["hold","On hold"],["done","Done"],["all","All"]].map(([k,v])=>`<button data-st="${k}" aria-pressed="${allF.st===k}">${v}</button>`).join("")}</div></div>
+  ${allF.st==="done"?`<div class="bar"><input id="rpcode" placeholder="Task code – T120" style="max-width:160px" aria-label="Task code to reopen"><button class="btn sm" id="rpdo">Reopen</button><span class="hint">${x.length} done · or tap the ✓ on any row to put it back.</span></div>`:""}
   <div class="panel">${grouped(x,m=>m.area,{kind:1,who:1,none:"No tasks match."},AREAS())}</div>
   <div class="bar"><input id="newArea" placeholder="Add an area, e.g. Ikla land" style="max-width:260px"><button class="btn ghost sm" id="addArea">Add area</button></div>`;
 }
@@ -1301,6 +1306,17 @@ async function finish(m){
     await ref.update({status:"done",notes:fmtD(T)+": done"+(m.notes?"\n"+m.notes:""),updated:now});toast("Done.",()=>ref.set(prev).catch(fail));
   }catch(e){fail(e)}
 }
+/* Reopen a done task by its code – "T120", "t120" or just "120". */
+async function reopenByCode(raw){
+  const q=String(raw||"").trim().toUpperCase().replace(/\s+/g,"");
+  if(!q)return;
+  const n=q.replace(/^[TA]/,"");
+  const m=M.find(x=>code(x)===q)||(/^\d+$/.test(n)?M.find(x=>String(x.no||"")===n):null);
+  if(!m){toast("No task with code "+q+".");return}
+  if(m.status!=="done"){toast(q+" is already open – "+m.title);return}
+  await finish(m);
+  toast("Reopened "+(code(m)||"")+" – "+m.title);
+}
 async function markSent(ids,via){
   if(!db)return;
   for(const id of ids){const m=M.find(x=>x.id===id);if(!m)continue;
@@ -1381,6 +1397,7 @@ document.addEventListener("click",ev=>{
   if(d.post){const p=P.find(x=>x.id===d.post);if(p)postSheet(p);return}
   if(d.pnext){const p=P.find(x=>x.id===d.pnext);if(p){const i=PSTAT.indexOf(p.status||"Idea");write("posts",p.id,{status:PSTAT[Math.min(3,i+1)]},p)}return}
   if(d.gen){genRhythm();return}
+  if(b.id==="rpdo"){const el=$("#rpcode");if(el){reopenByCode(el.value);el.value=""}return}
   if(b.id==="b3save"){const it=[0,1,2].map(i=>{const v=($(`[data-b3t="${i}"]`)||{}).value||"";const old=big3()[i]||{};return {t:v.trim(),done:old.t===v.trim()?!!old.done:false}}).filter(x=>x.t);b3edit=false;cfgSave({big3:{week:wkKey(T),items:it}});return}
   if(d.sc){const [k,n]=d.sc.split("|");const all=Object.assign({},CFG.score||{});const w=Object.assign({},all[wkKey(T)]||{});w[k]=Math.max(0,(w[k]||0)+(+n));all[wkKey(T)]=w;cfgSave({score:all},true);return}
   if(d.prst!==undefined){const pr=(CFG.products||DEF_PRODUCTS).map(x=>Object.assign({},x));const ST=["Idea","Building","Ready","Live"];const p=pr[+d.prst];p.st=ST[(ST.indexOf(p.st)+1)%4];cfgSave({products:pr},true);return}
@@ -1482,6 +1499,7 @@ document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset)return
   if(t.dataset.prnext!==undefined){const pr=(CFG.products||DEF_PRODUCTS).map(x=>Object.assign({},x));pr[+t.dataset.prnext].next=t.value.trim();cfgSave({products:pr},true)}});
 document.addEventListener("input",e=>{if(e.target&&e.target.id==="qq2"){const p=$("#qq2p");if(p)p.textContent=qPreview(parseQuick(e.target.value))}});
 document.addEventListener("keydown",e=>{if(e.target&&e.target.id==="qq2"&&e.key==="Enter"){e.preventDefault();qAdd()}});
+document.addEventListener("keydown",e=>{if(e.target&&e.target.id==="rpcode"&&e.key==="Enter"){e.preventDefault();reopenByCode(e.target.value);e.target.value=""}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!sheet.hidden)close()});
 const h=(location.hash||"").slice(1);if(["today","blocks","people","calendar","money","pipe","glance","sum","me","team","msg","all"].includes(h))tab=h;
 window.addEventListener("hashchange",()=>{const k=location.hash.slice(1);if(["today","blocks","people","calendar","money","pipe","glance","sum","me","team","msg","all"].includes(k)&&k!==tab){tab=k;render()}});

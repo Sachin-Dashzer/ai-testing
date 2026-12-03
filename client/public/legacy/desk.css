@@ -120,6 +120,9 @@ body.selecting .fab{display:none}
 .fl{max-height:calc(3*46px + 6px);overflow-y:auto;display:flex;flex-direction:column;gap:3px;overscroll-behavior:contain}
 .mr{flex:none;height:46px;overflow:hidden;display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;background:var(--bg);border-radius:8px;border-left:3px solid transparent}
 .mr.over{border-left-color:var(--bad)}
+.mnote{display:block;font-size:12px;line-height:1.35;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.mr.closed{opacity:.6}.mr.closed .mt span{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;border:2px solid var(--good);background:var(--good);color:#fff;font:600 10px/1 var(--sans)}
+.chip.tcode,.ch2.tcode{font-family:var(--mono);letter-spacing:-.01em}
 .mt{border:0;background:none;cursor:pointer;padding:0 0 0 4px;display:flex}
 .mt span{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);display:block}.mt:hover span{border-color:var(--good)}
 .mb{border:0;background:none;text-align:left;cursor:pointer;padding:5px 8px 5px 2px;font-size:14px;line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-height:46px;box-sizing:border-box}
