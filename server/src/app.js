@@ -71,12 +71,16 @@ export function createApp() {
   if (fs.existsSync(dist)) {
     app.use(compression());
     // The service worker is never cached, or a new build could not take over.
+    // The Desk screens (/legacy/desk.js, desk.css, desk-body.html) keep the same names on every deploy,
+    // so browsers must check for a newer copy every time – otherwise an update shows up to an hour late,
+    // or old and new files get mixed. The hashed files in /assets/ can still be cached.
     app.use(
       express.static(dist, {
         index: false,
         maxAge: "1h",
         setHeaders: (res, file) => {
-          if (file.endsWith("sw.js")) res.setHeader("Cache-Control", "no-cache");
+          if (file.endsWith("sw.js") || file.endsWith("index.html") || file.includes(`${path.sep}legacy${path.sep}`))
+            res.setHeader("Cache-Control", "no-cache");
         },
       })
     );
