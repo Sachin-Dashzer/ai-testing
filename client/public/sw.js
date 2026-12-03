@@ -3,9 +3,13 @@
  * Tasks are never served stale: /api, /whatsapp, /mcp and /health always go to the network.
  * Bump V after changing this file.
  */
-const V = "desk-v1";
+const V = "desk-v2";
 const SHELL = ["/", "/index.html", "/legacy/desk.js", "/legacy/desk.css", "/legacy/desk-body.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 const LIVE = ["/api", "/whatsapp", "/mcp", "/health"];
+// The Desk screens and the page keep the same names on every deploy, so a cached copy can never be
+// told apart from a newer one: ask the network first and fall back to the cache only when offline.
+// Everything else (hashed /assets/, icons, fonts) stays cache-first and instant.
+const FRESH = ["/", "/index.html", "/legacy/desk.js", "/legacy/desk.css", "/legacy/desk-body.html"];
 
 self.addEventListener("install", (e) => {
   // one by one: a missing file must not fail the whole install
@@ -30,6 +34,22 @@ self.addEventListener("fetch", (e) => {
   }
 
   const cacheable = sameOrigin || url.hostname.endsWith("googleapis.com") || url.hostname.endsWith("gstatic.com");
+
+  if (sameOrigin && FRESH.includes(url.pathname)) {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(V).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("/index.html")))
+    );
+    return;
+  }
+
   e.respondWith(
     caches.match(req).then(
       (hit) =>
