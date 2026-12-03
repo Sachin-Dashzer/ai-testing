@@ -12,6 +12,7 @@ export const cfg = {
   publicUrl: process.env.PUBLIC_URL || "",
   mongoUri: process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/ankitdesk",
   deskPassword: process.env.DESK_PASSWORD || "",
+  openAccess: bool(process.env.DESK_OPEN), // testing only: any password signs in. Never set this in production.
   jwtSecret: process.env.JWT_SECRET || "",
   jwtTtl: process.env.JWT_TTL || "30d",
   wa: {
@@ -72,7 +73,8 @@ export const cfg = {
 
 export function checkConfig() {
   const missing = [];
-  if (!cfg.deskPassword) missing.push("DESK_PASSWORD");
+  if (cfg.openAccess) console.warn("DESK_OPEN=1 – PASSWORD PROTECTION IS OFF: any password signs in. Testing only; remove it before deploying.");
+  if (!cfg.deskPassword && !cfg.openAccess) missing.push("DESK_PASSWORD");
   if (!cfg.jwtSecret || cfg.jwtSecret.length < 32) missing.push("JWT_SECRET (32+ characters)");
   if (missing.length) {
     console.error("Missing settings in server/.env: " + missing.join(", "));
