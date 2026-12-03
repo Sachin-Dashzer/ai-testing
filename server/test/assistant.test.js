@@ -287,3 +287,22 @@ test("Morning brief / Evening wrap buttons: sent to Ankit's own WhatsApp; 24-hou
   assert.equal(r2.ok, false);
   assert.match(r2.error, /24 hours/);
 });
+
+test("closed 24-hour window: task_update template with just the name; tapping View tasks releases the list quietly", async () => {
+  const { cfg } = await import("../src/config.js");
+  const { sendTasks } = await import("../src/lib/whatsapp.js");
+  Object.assign(cfg.wa, { templateName: "task_update", templateLang: "en", templateParams: ["name"] });
+  const GURSIMER = "918000000003";
+  const r = await sendTasks({ phone: GURSIMER, name: "Gursimer", text: "Hi Gursimer Ji,\n\n1. File the TDS return [T120]", taskCodes: ["T120"], kind: "new" });
+  assert.equal(r.used_template, true);
+  const tpl = lastTo(GURSIMER);
+  assert.equal(tpl.type, "template");
+  assert.equal(tpl.template.name, "task_update");
+  assert.deepEqual(tpl.template.components[0].parameters, [{ type: "text", text: "Gursimer" }]);
+  const nOwner = sent.filter((b) => b.to === OWNER).length;
+  const out = await processReply(await storeInbound({ id: "in-vt1", from: GURSIMER, type: "button", button: { text: "View tasks", payload: "View tasks" } }));
+  assert.equal(out.outcome, "ignored");
+  assert.match(textOf(lastTo(GURSIMER)), /File the TDS return \[T120\]/, "full list released");
+  assert.equal(sent.filter((b) => b.to === OWNER).length, nOwner, "Ankit not pinged for the tap");
+  assert.ok(!(await store.list("replies")).some((x) => x.data.phone === GURSIMER), "not in Replies to check");
+});

@@ -214,8 +214,16 @@ async function aiStatus(reply, tasks) {
 }
 
 /** Decide what a stored reply means and act on it. Used by the webhook and by tests. */
+// The template's own quick-reply ("View tasks") or a plain "ok" right after it: they just asked for the list.
+const OPENER = /^(view tasks|view task|show tasks|ok|okay|ok sir|ok ji|yes|haan|ha)[\s.!]*$/i;
+
 export async function processReply(reply) {
-  await flushPending(reply.phone).catch(() => 0);
+  const released = await flushPending(reply.phone).catch(() => 0);
+  if ((reply.button && !BTN_RE.test(reply.button)) || (released && OPENER.test(reply.text || ""))) {
+    // Tapping "View tasks" (or answering "ok") opens the 24-hour window; the waiting task list was just sent.
+    await finish(reply, "ignored");
+    return { outcome: "ignored", codes: [] };
+  }
 
   if (reply.button && BTN_RE.test(reply.button)) return onButton(reply);
 

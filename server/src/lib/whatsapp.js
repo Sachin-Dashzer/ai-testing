@@ -69,7 +69,7 @@ export const sendTemplate = (phone, params) =>
     template: {
       name: cfg.wa.templateName,
       language: { code: cfg.wa.templateLang },
-      components: [{ type: "body", parameters: params.map((p) => ({ type: "text", text: String(p).replace(/\s+/g, " ").slice(0, 60) })) }],
+      components: params.length ? [{ type: "body", parameters: params.map((p) => ({ type: "text", text: String(p).replace(/\s+/g, " ").slice(0, 60) || "-" })) }] : [],
     },
   });
 
@@ -94,7 +94,8 @@ export async function sendTasks({ phone, name, text, taskCodes = [], kind = "oth
       row.sentAt = new Date();
     } else {
       if (!cfg.wa.templateName) throw Object.assign(new Error("24-hour window closed and no template configured (WA_TEMPLATE_NAME)"), { code: "no_template" });
-      row.templateMessageId = await sendTemplate(phone, [name || "", String(Math.max(1, taskCodes.length))]);
+      const val = { name: name || "", count: String(Math.max(1, taskCodes.length)) };
+      row.templateMessageId = await sendTemplate(phone, cfg.wa.templateParams.map((k) => (k in val ? val[k] : "")));
       row.usedTemplate = true;
       row.pending = true;
     }

@@ -23,6 +23,9 @@ export const cfg = {
     graph: process.env.WA_GRAPH_VERSION || "v21.0",
     templateName: process.env.WA_TEMPLATE_NAME || "",
     templateLang: process.env.WA_TEMPLATE_LANG || "en",
+    // What fills the template's {{1}}, {{2}} … in order: "name" (the person's name), "count" (number of tasks).
+    // task_update ("Hello {{1}}. You have a new task update …") takes just: name
+    templateParams: (process.env.WA_TEMPLATE_PARAMS || "name,count").split(",").map((x) => x.trim()).filter(Boolean),
   },
   autoClose: bool(process.env.AUTO_CLOSE, true),
   thankYou: bool(process.env.THANK_YOU_REPLY, false),
