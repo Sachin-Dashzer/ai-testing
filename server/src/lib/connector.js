@@ -1,7 +1,9 @@
 import { Reply } from "../models/Reply.js";
 import { closeTasks } from "./replies.js";
 import * as store from "./store.js";
-import { sendTasks } from "./whatsapp.js";
+import { Outbox } from "../models/Outbox.js";
+import * as D from "./desk.js";
+import { sendTasks, sendText, waReady } from "./whatsapp.js";
 import { applyParsed, handleOwner, listTasks } from "./assistant/owner.js";
 
 /**
@@ -81,3 +83,23 @@ export const update_task = (a = {}) =>
 
 /** add_event({ title, date, time, type, area, where, notes }) */
 export const add_event = (a = {}) => applyParsed({ events: [a] });
+
+/**
+ * A message to Ankit's own WhatsApp from the business number (Desk's "Morning brief" / "Evening wrap" buttons).
+ * WhatsApp lets the business number write to him only within 24 hours of his last message to it.
+ */
+export async function to_owner({ text }) {
+  if (!text) throw Object.assign(new Error("text is required"), { status: 400 });
+  if (!waReady()) return { ok: false, error: "WhatsApp is not set up on the server" };
+  const owner = D.ownerPhone(await D.deskConfig());
+  if (!owner) return { ok: false, error: "add your own number in People > Your own briefs" };
+  try {
+    const id = await sendText(owner, String(text));
+    const codes = [...new Set(String(text).match(/\b[AT]\d{1,6}\b/g) || [])];
+    await Outbox.create({ messageId: id, phone: owner, name: "Ankit", text: String(text).slice(0, 3000), taskCodes: codes, kind: "owner", sentAt: new Date() }).catch(() => {});
+    return { ok: true };
+  } catch (e) {
+    const closed = e.code === 131047 || /24 hours|re-engagement/i.test(e.message);
+    return { ok: false, error: closed ? "send any message to the business number first – it can write to you only within 24 hours of your last message" : e.message };
+  }
+}

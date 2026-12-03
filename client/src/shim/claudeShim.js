@@ -182,6 +182,8 @@ export async function installShim() {
       window.deskBot = {
         send: (payload) => api("/api/bot/send_tasks", { method: "POST", body: payload }).catch((e) => ({ ok: false, error: e.message })),
         ack: (acks) => api("/api/bot/ack_replies", { method: "POST", body: { acks } }),
+        // Morning brief / Evening wrap to Ankit's own WhatsApp, from the business number
+        own: (payload) => api("/api/bot/to_owner", { method: "POST", body: payload }).catch((e) => ({ ok: false, error: e.message })),
       };
     }
   } catch {

@@ -274,3 +274,16 @@ test("the same Meta delivery three times over answers once", async () => {
   assert.equal(answers.length, 1, "a duplicate delivery was answered again");
   assert.match(textOf(answers[0]), /desk assistant/);
 });
+
+test("Morning brief / Evening wrap buttons: sent to Ankit's own WhatsApp; 24-hour rule explained", async () => {
+  const n = sent.length;
+  const r = await conn.to_owner({ text: "Good morning, Ankit – A12 Call Rajnish" });
+  assert.equal(r.ok, true);
+  assert.equal(sent.slice(n).filter((b) => b.to === OWNER).length, 1);
+  const keep = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: { message: "Re-engagement message", code: 131047 } }), { status: 400 });
+  const r2 = await conn.to_owner({ text: "Evening wrap" });
+  globalThis.fetch = keep;
+  assert.equal(r2.ok, false);
+  assert.match(r2.error, /24 hours/);
+});

@@ -1317,21 +1317,38 @@ function copyText(kind){
 }
 
 /* events */
-/* Send through the WhatsApp business number when the Desk runs on the bot server (window.deskBot is set by that host). */
+/* Send through the WhatsApp business number when the Desk runs on the bot server (window.deskBot is set by that host).
+   Every WhatsApp button that goes to a team member, or to Ankit's own number (briefs), is sent by the business number.
+   Messages to clients and other contacts still open WhatsApp: the business number may only start a chat with them
+   through an approved template, and the only template is about team tasks. */
 function botSend(ev,b,d){
-  if(!window.deskBot||b.tagName!=="A"||!/^https:\/\/wa\.me\/\d+/.test(b.href)||!(d.sentall||d.remind||d.sent))return false;
-  ev.preventDefault();
+  if(!window.deskBot||b.tagName!=="A"||!/^https:\/\/wa\.me\/\d+/.test(b.href))return false;
   const u=new URL(b.href),ph=u.pathname.slice(1),text=u.searchParams.get("text")||"";
-  const one=d.sent?M.find(x=>x.id===d.sent):null,n=d.sentall||d.remind||(one&&one.with)||"";
-  const pool=one?[one]:team().filter(m=>m.with===n);
-  const after=()=>{if(d.sentall){const items=team().filter(m=>m.with===d.sentall&&m.sent===false);markSent(items.map(m=>m.id),"bot")}
-    else if(d.remind){const x=team().filter(m=>m.with===d.remind&&m.sent!==false);logSend(d.remind,x)}
-    else if(one)markSent([one.id],"bot")};
-  toast("Sending to "+n+"…");
-  window.deskBot.send({phone:ph,name:n,text,task_codes:codesInText(text,pool),kind:d.remind?"reminder":"new"}).then(r=>{
-    if(r&&r.ok){after();toast(r.used_template?"Sent to "+n+" – the full list goes as soon as they reply.":"Sent to "+n+" from the business number.")}
-    else{toast("Bot couldn't send"+(r&&r.error?" ("+r.error+")":"")+" – opening WhatsApp instead.");window.open(b.href,"_blank");after()}});
-  return true;
+  if(d.sentall||d.remind||d.sent){
+    ev.preventDefault();
+    const one=d.sent?M.find(x=>x.id===d.sent):null,n=d.sentall||d.remind||(one&&one.with)||"";
+    const pool=one?[one]:team().filter(m=>m.with===n);
+    const after=()=>{if(d.sentall){const items=team().filter(m=>m.with===d.sentall&&m.sent===false);markSent(items.map(m=>m.id),"bot")}
+      else if(d.remind){const x=team().filter(m=>m.with===d.remind&&m.sent!==false);logSend(d.remind,x)}
+      else if(one)markSent([one.id],"bot")};
+    toast("Sending to "+n+"…");
+    window.deskBot.send({phone:ph,name:n,text,task_codes:codesInText(text,pool),kind:d.remind?"reminder":"new"}).then(r=>{
+      if(r&&r.ok){after();toast(r.used_template?"Sent to "+n+" – the full list goes as soon as they reply.":"Sent to "+n+" from the business number.")}
+      else{toast("Bot couldn't send"+(r&&r.error?" ("+r.error+")":"")+" – opening WhatsApp instead.");window.open(b.href,"_blank");after()}});
+    return true;
+  }
+  /* Reminders due now (Remind N), Select several, Ask, task WhatsApp icons, All message types, Morning brief / Evening wrap */
+  const my=String(CFG.myph||"").replace(/\D/g,""),own=!!my&&ph===my;
+  const tn=own?"":TEAM.find(n=>phone(n)===ph)||"";
+  if(!own&&!tn)return false;
+  ev.preventDefault(); /* the button's usual bookkeeping (reminder logged, marked sent, note added) still runs below */
+  const kind=d.msend?(d.msend.split("|")[1]==="new"?"new":"reminder"):d.remindd?"reminder":d.chased?"chase":"other";
+  toast(own?"Sending to your WhatsApp…":"Sending to "+tn+"…");
+  (own?window.deskBot.own({text}):window.deskBot.send({phone:ph,name:tn,text,task_codes:codesInText(text,team().filter(m=>m.with===tn)),kind})).then(r=>{
+    if(r&&r.ok)toast(own?"Sent to your WhatsApp from the business number.":r.used_template?"Sent to "+tn+" – the full text goes as soon as they reply.":"Sent to "+tn+" from the business number.");
+    else{toast("Bot couldn't send"+(r&&r.error?" ("+r.error+")":"")+" – opening WhatsApp instead.");window.open(b.href,"_blank")}
+  });
+  return false;
 }
 async function clearReply(r,outcome,codes){
   try{if(window.deskBot)await window.deskBot.ack([{reply_id:r.id,outcome,task_codes:codes}]);if(db)await db.collection("replies").doc(r.id).delete()}catch(e){fail(e)}
