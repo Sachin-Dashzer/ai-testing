@@ -900,20 +900,22 @@ async function quickAdd(f){
   if(!db){toast("Saving needs you signed in to claude.ai.");return}
   try{await db.collection("matters").add(v);close();toast(v.with==="Ankit"?"Added.":"Added for "+v.with+" – Send it from their block.")}catch(e){fail(e)}
 }
+let meK="call";
 function vMe(){
-  const c=mine("call"),f=mine("effort"),l=mine().filter(late).length,ch=chaseList(),fo=focusList();
-  const next=E.filter(e=>e.date>=T&&e.date<=addD(T,3)).sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
-  return `<div class="sum"><span><b>${c.length+f.length}</b> on me</span><span class="late"><b>${l}</b> late</span><span><b>${mine().filter(m=>m.p==="P1").length}</b> P1</span><span><b>${ch.length}</b> to chase</span><span><b>${team().length}</b> with team</span><button class="btn ghost sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button></div>
-  ${next.length?`<div class="agenda" style="margin-bottom:14px">${next.map(evRow).join("")}</div>`:""}
-  <div class="switch"><button data-col="call" data-k="call" aria-pressed="${col==="call"}">Call · ${c.length+ch.length}</button><button data-col="effort" data-k="effort" aria-pressed="${col==="effort"}">Effort · ${f.length}</button></div>
-  <div class="cols">
-   <div class="panel col-call" ${col!=="call"?"data-off":""}><div class="phd"><div><h3>Call / coordinate</h3><small>a call or message moves it</small></div><span class="big">${c.length}</span></div>
-     <div class="bar" style="margin:0 2px 4px"><button class="btn ghost sm" data-copy="calls">Copy call list</button>${sample?`<button class="btn ghost sm" data-handover="1">What can I hand over?</button>`:""}</div>
-     ${ch.length?`<div class="chase"><div class="grp"><span>Chase the team · ${ch.length}</span></div>${list(ch,{chase:1,area:1,nostale:1})}</div>`:""}
-     ${grouped(c,m=>m.area,{lead:1,move:1,none:"No calls pending."},AREAS())}</div>
-   <div class="panel col-effort" ${col!=="effort"?"data-off":""}><div class="phd"><div><h3>Effort</h3><small>needs your own work – review, draft, decide</small></div><span class="big">${f.length}</span></div>${grouped(f,m=>m.area,{move:1,none:"Nothing needs your effort."},AREAS())}</div>
-  </div>
-  ${(()=>{const lt=laterL();return lt.length?`<details class="panel more" style="margin-top:14px"><summary>⏳ Follow-ups later · ${lt.length} – they come back on their date</summary><div style="margin-top:8px">${by(lt,m=>m.date).size?[...by(lt,m=>m.date).entries()].map(([d,x])=>`<div class="grp"><span>${esc(fmtW(d))} · ${esc(rel(d))}</span></div>${list(x,{kind:1,area:1,move:1})}`).join(""):""}</div></details>`:""})()}`;
+  const all=M.filter(m=>open(m)&&!isTeam(m)&&!isGrowth(m)&&!isPipe(m));
+  const held=all.filter(m=>m.hold||m.wait),act=all.filter(m=>!m.hold&&!m.wait);
+  const c=act.filter(m=>(m.kind||"effort")==="call"),f=act.filter(m=>(m.kind||"effort")!=="call");
+  const lists={call:c,effort:f,hold:held};
+  const tabsH=[["call","Calls",c],["effort","Effort",f],["hold","On hold",held]].map(([k,l,x])=>`<button data-mek="${k}" aria-pressed="${meK===k}">${l} <b>${x.length}</b></button>`).join("");
+  const x=lists[meK]||[];
+  const now=x.filter(m=>meK==="hold"||!m.date||m.date<=T).sort(meK==="hold"?(a,b)=>String(a.hold||a.date||"9").localeCompare(String(b.hold||b.date||"9")):ord);
+  const later=meK==="hold"?[]:x.filter(m=>m.date&&m.date>T).sort((a,b)=>a.date.localeCompare(b.date));
+  const lt=now.filter(late).length;
+  const hint={call:"A call or a message moves these. Tap H if you're now waiting on someone.",effort:"Your own work – review, draft, decide.",hold:"Not in your hands right now. Tap A when it's back with you."}[meK];
+  return `<div class="mek">${tabsH}</div>
+   <p class="hint" style="margin:2px 2px 10px">${hint}${lt?` <b style="color:var(--bad)">${lt} late.</b>`:""}</p>
+   ${now.length?`<div class="tsec">${meK==="hold"?"":`<div class="tsh"><span>Now</span><i>${now.length}</i></div>`}${now.map(m=>miniRow(m,{area:1})).join("")}</div>`:`<div class="empty">${{call:"No calls on you.",effort:"No effort tasks on you.",hold:"Nothing on hold."}[meK]}</div>`}
+   ${later.length?`<div class="tsec"><div class="tsh"><span>Later – dated ahead</span><i>${later.length}</i></div>${later.map(m=>miniRow(m,{area:1})).join("")}</div>`:""}`;
 }
 const sendAllHdr=(n,items)=>{if(!items.length)return"";const w=waLink(n,items);return w.href?`<a class="btn wa sm" href="${esc(w.href)}" data-sentall="${esc(n)}">Send ${items.length}</a>`:`<button class="btn ghost sm" data-copyall="${esc(n)}">Copy ${items.length}</button>`};
 function vTeam(){
@@ -998,7 +1000,10 @@ function renderSel(){
    ${items.length?`<button class="btn good sm" data-bulkdone="1">Done ${items.length}</button>`:""}
    <button class="btn ghost sm" data-selmode="1">Cancel</button></div>`;
 }
-function go(t){if(!qq)srchOn=false;if(t!=="blocks"||tab==="blocks")blk="";tab=t;try{history.replaceState(null,"","#"+t)}catch(e){}render();scrollTo(0,0)}
+function go(t){if(!qq)srchOn=false;if(t!=="blocks"||tab==="blocks")blk="";
+  /* moving to another tab closes whatever was left open */
+  if(t!==tab){if(!sheet.hidden)close();sumO=null;openC.clear();try{localStorage.removeItem("ad.openC")}catch(e){}askHold=""}
+  tab=t;try{history.replaceState(null,"","#"+t)}catch(e){}render();scrollTo(0,0)}
 
 /* capture */
 const MONTHS=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
@@ -1373,6 +1378,7 @@ document.addEventListener("click",ev=>{
   if(d.saveph){const inp=document.querySelector('[data-ph="'+CSS.escape(d.saveph)+'"]');let v=inp?inp.value.replace(/\D/g,""):"";if(v.length===10)v="91"+v;if(v)cfgSave({phones:Object.assign({},CFG.phones||{},{[d.saveph]:v})});return}
   if(d.kindsw){const [id,k]=d.kindsw.split("|");const m=M.find(x=>x.id===id);if(m){write("matters",m.id,{kind:k,notes:fmtD(T)+": changed to "+(k==="call"?"call / coordinate":"effort")+(m.notes?"\n"+m.notes:"")},m);toast("Moved to "+(k==="call"?"Call / coordinate":"Effort")+".")}return}
   if(d.addph!==undefined){const [n,id]=d.addph.split("|");phSheet(n,id);return}
+  if(d.mek){meK=d.mek;render();return}
   if(d.hold){holdSheet(d.hold);return}
   if(d.rpd){const [rid,tid]=d.rpd.split("|");const m=M.find(x=>x.id===tid);const r=RP.find(x=>x.id===rid);if(m&&r){(async()=>{if(!db)return;const now=new Date().toISOString();
       try{await db.collection("matters").doc(m.id).update({status:"done",notes:fmtD(T)+": done – confirmed by "+(r.name||"team")+" on WhatsApp ("+"“"+String(r.text||"").slice(0,80)+"”)"+(m.notes?"\n"+m.notes:""),updated:now});toast("Done: "+m.title);
