@@ -347,3 +347,21 @@ details.more summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--m
 @media(max-width:900px){.cols{grid-template-columns:1fr}.switch{display:flex}.cols .panel[data-off]{display:none}}
 @media(max-width:600px){.sug{grid-template-columns:24px minmax(0,1fr)}.sug select{grid-column:2}.stats4{grid-template-columns:repeat(2,minmax(0,1fr))}.pf{grid-template-columns:repeat(2,minmax(0,1fr))}.ev{grid-template-columns:1fr}.ev .m{grid-column:1}}
 @media(prefers-reduced-motion:no-preference){.card{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}}}
+/* notifications (the bell) */
+#hbell{position:relative}#hbell svg{vertical-align:-3px}
+#hbell .hb{position:absolute;top:-7px;right:-7px;margin:0;box-shadow:0 0 0 2px var(--panel)}
+.alcard{max-height:82vh;overflow:auto}
+.al{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 6px;border-top:1px solid var(--line)}
+.al .ald{width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--muted)}
+.al.k-done .ald{background:var(--good)}.al.k-working .ald{background:var(--warn)}.al.k-stuck .ald{background:var(--bad)}
+.al.k-remark .ald,.al.k-message .ald,.al.k-reply .ald{background:var(--accent)}
+.al.un{background:light-dark(#F1F4FD,#1C2236);border-radius:10px;border-top-color:transparent}
+.alh{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.alh b{font-size:15px}.alh small{color:var(--muted);font-size:12px;white-space:nowrap}
+.alt{font-size:14px;color:var(--muted);white-space:pre-wrap;margin-top:2px;overflow-wrap:anywhere}
+.alc{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.alc .chip{border:0;cursor:pointer;font-family:var(--mono)}
+.alx{background:none;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;min-width:36px;min-height:36px;border-radius:8px}.alx:hover{background:var(--chip)}
+/* Replies to check: Clear all and Reply */
+.rph{display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0}
+.rpw{margin-top:8px}.rpw textarea{width:100%}
+.rpy{font-size:13px;color:var(--good);margin-top:6px;white-space:pre-wrap}
+.btn.bad{background:var(--bad);color:#fff;border-color:var(--bad)}

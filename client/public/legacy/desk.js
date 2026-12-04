@@ -432,7 +432,8 @@ function vToday(){
   const head=`<div class="tday"><span>${[b.first.length&&b.first.length+" do first",b.calls.length&&b.calls.length+" calls",b.effort.length&&b.effort.length+" effort",un&&un+" to send",rq&&rq+" reminders",ev.length&&ev.length+" on calendar"].filter(Boolean).join(" · ")||"clear day"}</span></div>`;
   const ah=askHold&&M.find(x=>x.id===askHold&&open(x)&&!x.hold);
   const ahb=ah?`<div class="askh"><span>Sent – now waiting on a reply for <b>${esc(ah.title)}</b>?</span><span class="bar" style="margin:0"><button class="btn sm" data-holdq="${esc(ah.id)}|2">Hold 2 days</button><button class="btn ghost sm" data-hold="${esc(ah.id)}">Other…</button><button class="btn ghost sm" data-holdno="1">No</button></span></div>`:"";
-  const rps=RP.length?`<div class="tsec rpc"><div class="tsh"><span>Replies to check</span><i>${RP.length}</i></div>${RP.map(r=>{const ms=(r.codes||[]).map(byBcode).filter(Boolean);return `<div class="rpi"><div><b>${esc(r.name||r.phone)}</b> <small class="hint">${esc(fmtD((r.at||"").slice(0,10)||T))}</small></div><div class="rpx">“${esc(r.text||(r.media||[]).join(", ")||"(no text)")}”</div><div class="bar" style="margin:6px 0 0">${ms.map(m=>open(m)?`<button class="btn sm" data-rpd="${esc(r.id)}|${esc(m.id)}">✓ ${esc(m.title.slice(0,34))}</button>`:`<span class="ch2">done: ${esc(m.title.slice(0,24))}</span>`).join("")}<button class="btn ghost sm" data-rpx="${esc(r.id)}">Clear</button></div></div>`}).join("")}</div>`:"";
+  const clrAsk=rpClr&&Date.now()-rpClr<6000;
+  const rps=RP.length?`<div class="tsec rpc"><div class="tsh"><span>Replies to check</span><span class="rph"><i>${RP.length}</i>${RP.length>1?`<button class="btn ${clrAsk?"bad":"ghost"} sm" data-rpall="1">${clrAsk?"Clear all "+RP.length+"?":"Clear all"}</button>`:""}</span></div>${RP.map(r=>{const ms=(r.codes||[]).map(byBcode).filter(Boolean),op=rpOpen===r.id;return `<div class="rpi"><div><b>${esc(r.name||r.phone)}</b> <small class="hint">${esc(fmtD((r.at||"").slice(0,10)||T))}</small></div><div class="rpx">“${esc(r.text||(r.media||[]).join(", ")||"(no text)")}”</div>${r.replied?`<div class="rpy">You replied: “${esc(r.replied)}”</div>`:""}<div class="bar" style="margin:6px 0 0">${ms.map(m=>open(m)?`<button class="btn sm" data-rpd="${esc(r.id)}|${esc(m.id)}">✓ ${esc(m.title.slice(0,34))}</button>`:`<span class="ch2">done: ${esc(m.title.slice(0,24))}</span>`).join("")}${r.phone?`<button class="btn ghost sm" data-rpr="${esc(r.id)}" aria-expanded="${op}">${op?"Cancel":"Reply"}</button>`:""}<button class="btn ghost sm" data-rpx="${esc(r.id)}">Clear</button></div>${op?`<div class="rpw"><textarea data-rpt="${esc(r.id)}" rows="2" placeholder="Reply to ${esc(r.name||r.phone)}…" aria-label="Reply to ${esc(r.name||r.phone)}">${esc(rpDraft[r.id]||"")}</textarea><div class="bar" style="margin:6px 0 0"><button class="btn sm" data-rps="${esc(r.id)}">Send</button></div></div>`:""}</div>`}).join("")}</div>`:"";
   return `${head}${ahb}${rps}${sun?review:""}
   ${ev.length?`<div class="agenda" style="margin-bottom:12px">${ev.map(evRow).join("")}</div>`:""}
   ${tsec("hot","Do first",b.first)}
@@ -627,7 +628,7 @@ async function genRhythm(){
   toast(n?n+" post slots added.":"Already planned.");
 }
 /* ===== Network: events to attend, people and places to meet ===== */
-let NE=[],NP=[],nsub="events",RP=[];
+let NE=[],NP=[],nsub="events",RP=[],AL=[],alInit=false,alSeen=new Set(),rpOpen="",rpClr=0;const rpDraft={};
 /* Codes the bot uses to track tasks: the task number, or the record id for tasks without one */
 const bcode=m=>code(m)||"#"+m.id;
 const byBcode=c=>M.find(m=>bcode(m)===c||code(m)===c);
@@ -1099,9 +1100,37 @@ async function addAll(){
   if(n){props=[];close();toast(n+" added"+(tm?" · "+tm+" for the team – tap Send in their block":"")+".");render()}
 }
 
+/* notifications – the bell in the header */
+const ago=at=>{const s=(Date.now()-Date.parse(at||""))/1000;if(!(s>=0))return"";if(s<60)return"just now";if(s<3600)return Math.floor(s/60)+" min ago";if(s<86400)return Math.floor(s/3600)+" h ago";return fmtD(String(at).slice(0,10))};
+function bellBadge(){const n=AL.filter(a=>!a.read).length,b=$("#hnb");if(!b)return;b.hidden=!n;b.textContent=n>99?"99+":n;const h=$("#hbell");if(h)h.setAttribute("aria-label",n?n+" new notifications":"Notifications")}
+async function markAlRead(xs){if(!db)return;for(const a of xs){a.read=true;try{await db.collection("alerts").doc(a.id).update({read:true})}catch(e){}}bellBadge()}
+function alertsSheet(opening){
+  if(opening)alSeen=new Set(AL.filter(a=>!a.read).map(a=>a.id));
+  const item=a=>`<div class="al k-${esc(a.kind||"message")}${alSeen.has(a.id)?" un":""}"><span class="ald" aria-hidden="true"></span><div class="alb"><div class="alh"><b>${esc(a.title)}</b><small>${esc(ago(a.at))}</small></div>${a.body?`<div class="alt">${esc(a.body)}</div>`:""}${(a.codes||[]).length?`<div class="alc">${a.codes.map(c=>`<button class="chip" data-alcode="${esc(c)}" title="Open ${esc(c)}">${esc(c)}</button>`).join("")}</div>`:""}</div><button class="alx" data-alx="${esc(a.id)}" aria-label="Remove this notification" title="Remove">×</button></div>`;
+  const nw=AL.filter(a=>alSeen.has(a.id)),old=AL.filter(a=>!alSeen.has(a.id));
+  sheet.innerHTML=`<div class="card alcard"><div class="shd"><b style="font-size:18px">Notifications</b><span class="bar" style="margin:0">${AL.length?`<button class="btn ghost sm" data-alclear="1">Clear all</button>`:""}<button type="button" class="btn ghost sm" data-close>Close</button></span></div>
+   ${AL.length?`${nw.length?`<div class="grp">New · ${nw.length}</div>${nw.map(item).join("")}`:""}${old.length?`<div class="grp">Earlier</div>${old.slice(0,80).map(item).join("")}`:""}`:`<div class="empty">No notifications yet. When the team replies on WhatsApp – done, working, remarks, messages – it shows up here.</div>`}</div>`;
+  sheet.dataset.k="alerts";sheet.hidden=false;
+  if(opening)markAlRead(AL.filter(a=>!a.read));
+}
+/* Replies to check – answer from the business number */
+async function sendRp(id){
+  const r=RP.find(x=>x.id===id);if(!r)return;const ta=document.querySelector(`[data-rpt="${CSS.escape(id)}"]`);const text=((ta&&ta.value)||rpDraft[id]||"").trim();
+  if(!text){toast("Type a reply first.");if(ta)ta.focus();return}
+  const done=()=>{rpOpen="";delete rpDraft[id];render()};
+  if(window.deskBot&&window.deskBot.reply){toast("Sending to "+(r.name||r.phone)+"…");
+    const x=await window.deskBot.reply({reply_id:id,text});
+    if(x&&x.ok){toast(x.used_template?"Sent to "+(r.name||r.phone)+" – the full text goes as soon as they reply.":"Sent to "+(r.name||r.phone)+" from the business number.");done();return}
+    toast("Bot couldn't send"+(x&&x.error?" ("+x.error+")":"")+" – opening WhatsApp instead.")}
+  window.open("https://wa.me/"+String(r.phone||"").replace(/\D/g,"")+"?text="+encodeURIComponent(text),"_blank");
+  try{if(db)await db.collection("replies").doc(id).update({replied:text,repliedAt:new Date().toISOString()})}catch(e){}
+  done();
+}
+document.addEventListener("input",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.rpt!==undefined)rpDraft[t.dataset.rpt]=t.value});
+
 /* task sheet – built for repeated progress updates */
 const sheet=$("#sheet");let cur=null;
-function close(){sheet.hidden=true;sheet.innerHTML="";cur=null}
+function close(){sheet.hidden=true;sheet.innerHTML="";cur=null;delete sheet.dataset.k}
 function taskSheet(m){
   cur=Object.assign({with:"Ankit",kind:"effort",area:AREAS()[0],p:"P2",status:"open",recur:"",sent:true},m);
   const isNew=!m.id,k=kindOf(cur),tl=String(cur.notes||"").split("\n").filter(Boolean),tm=isTeam(cur),opn=cur.status==="open";
@@ -1440,6 +1469,14 @@ document.addEventListener("click",ev=>{
   if(b.id==="rAlert"){const g=id=>$("#"+id).value.trim();if(!g("r_t")){ev.preventDefault();$("#r_t").focus();return}
     b.href=gcal(g("r_t"),g("r_n")+(g("r_n")?" – ":"")+"from Ankit Desk",g("r_d")||T,g("r_tm"));saveReminder().then(v=>{if(v)close()});return}
   if(d.arr){arr=!arr;render();return}
+  if(b.id==="hbell"){alertsSheet(true);return}
+  if(d.alx){const id=d.alx;AL=AL.filter(a=>a.id!==id);bellBadge();alertsSheet();if(db)db.collection("alerts").doc(id).delete().catch(()=>{});return}
+  if(d.alclear){const xs=AL.slice();AL=[];bellBadge();alertsSheet();(async()=>{if(!db)return;for(const a of xs)try{await db.collection("alerts").doc(a.id).delete()}catch(e){}})();toast("Cleared "+xs.length+" notification"+(xs.length>1?"s":"")+".");return}
+  if(d.alcode){const m=byBcode(d.alcode);if(m){close();taskSheet(m)}else toast(d.alcode+" is no longer in Desk.");return}
+  if(d.rpr){rpOpen=rpOpen===d.rpr?"":d.rpr;render();if(rpOpen)setTimeout(()=>{const t=document.querySelector(`[data-rpt="${CSS.escape(rpOpen)}"]`);if(t)t.focus()},30);return}
+  if(d.rps){sendRp(d.rps);return}
+  if(d.rpall){if(!(rpClr&&Date.now()-rpClr<6000)){rpClr=Date.now();render();setTimeout(()=>{if(rpClr){rpClr=0;render()}},6000);return}
+    rpClr=0;const xs=RP.slice();RP=[];render();(async()=>{for(const r of xs)await clearReply(r,"ignored",[])})();toast("Cleared "+xs.length+" messages.");return}
   if(b.id==="hglance"){go(tab==="glance"?"today":"glance");return}
   if(b.id==="hsearch"){arr=false;blk="";srchOn=true;if(tab!=="blocks")tab="blocks";render();scrollTo(0,0);const g=$("#gs");if(g)g.focus();return}
   if(d.newblock){newBlockSheet(d.newblock);return}
@@ -1513,7 +1550,7 @@ const sync=$("#sync");
 const timer=setTimeout(()=>{if(!M.length){sync.textContent="Can’t reach your data yet";sync.className="sync err"}},10000);
 const docs=s=>s.docs.map(d=>Object.assign({id:d.id},d.data()));
 const mdocs=s=>docs(s).map(m=>Object.assign(m,{area:normArea(m.area,m.title)}));
-const busyInput=()=>{const a=document.activeElement;return a&&(a.id==="botNo"||a.id==="newArea"||a.id==="q"||a.id==="qa_t"||a.id==="gs"||a.id==="qq2"||(a.dataset&&(a.dataset.b3t!==undefined||a.dataset.prnext!==undefined))||(a.dataset&&a.dataset.ph!==undefined))};
+const busyInput=()=>{const a=document.activeElement;return a&&(a.id==="botNo"||a.id==="newArea"||a.id==="q"||a.id==="qa_t"||a.id==="gs"||a.id==="qq2"||(a.dataset&&(a.dataset.b3t!==undefined||a.dataset.prnext!==undefined))||(a.dataset&&a.dataset.ph!==undefined)||(a.dataset&&a.dataset.rpt!==undefined))};
 (async()=>{
   try{db=await claude.use("db")}catch(e){db=null}
   if(!db){clearTimeout(timer);sync.textContent="Open signed in to load your desk";sync.className="sync err";return}
@@ -1522,6 +1559,10 @@ const busyInput=()=>{const a=document.activeElement;return a&&(a.id==="botNo"||a
   db.collection("netppl").onSnapshot(s=>{NP=docs(s);if(!busyInput())render()},()=>{});
   db.collection("posts").onSnapshot(s=>{P=docs(s);if(!busyInput())render()},()=>{});
   db.collection("replies").onSnapshot(s=>{RP=docs(s).filter(r=>r.status==="review");if(!busyInput())render()},()=>{});
+  /* notifications (the bell): team updates written by the bot server */
+  db.collection("alerts").onSnapshot(s=>{const had=new Set(AL.map(a=>a.id));AL=docs(s).sort((a,c)=>String(c.at||"").localeCompare(String(a.at||"")));
+    const fresh=AL.filter(a=>!a.read&&!had.has(a.id));if(alInit&&fresh.length&&!(!sheet.hidden&&sheet.dataset.k==="alerts"))toast("🔔 "+fresh[0].title+(fresh.length>1?" (+"+(fresh.length-1)+" more)":""));alInit=true;
+    bellBadge();if(!sheet.hidden&&sheet.dataset.k==="alerts")alertsSheet()},()=>{});
   db.collection("events").onSnapshot(s=>{E=docs(s).map(e=>Object.assign(e,{area:e.area?normArea(e.area,e.title):""}));if(!busyInput())render()},()=>{});
   db.doc("config/main").onSnapshot(s=>{CFG=s.exists?s.data():{};(CFG.people||[]).forEach(n=>{if(n&&!TEAM.includes(n))TEAM.push(n)});if(!busyInput())render()},()=>{});
 })();

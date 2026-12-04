@@ -184,6 +184,8 @@ export async function installShim() {
         ack: (acks) => api("/api/bot/ack_replies", { method: "POST", body: { acks } }),
         // Morning brief / Evening wrap to Ankit's own WhatsApp, from the business number
         own: (payload) => api("/api/bot/to_owner", { method: "POST", body: payload }).catch((e) => ({ ok: false, error: e.message })),
+        // Reply to a message in "Replies to check", from the business number
+        reply: (payload) => api("/api/bot/reply", { method: "POST", body: payload }).catch((e) => ({ ok: false, error: e.message })),
       };
     }
   } catch {

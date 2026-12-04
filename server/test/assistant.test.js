@@ -78,6 +78,7 @@ Reply.findById = async (id) => replies.find((r) => r._id === id) || null;
 Outbox.create = async (o) => (outbox.push(mk(o)), outbox.at(-1));
 Outbox.findOne = (f) => first(outbox.filter((r) => match(r, f)));
 Outbox.find = (f) => q(outbox.filter((r) => match(r, f)));
+Outbox.findById = (id) => ({ lean: async () => outbox.find((r) => String(r._id) === String(id)) || null });
 
 // --- AI: answer by what the prompt is for ---
 let ownerAnswer = {},
@@ -305,4 +306,120 @@ test("closed 24-hour window: task_update template with just the name; tapping Vi
   assert.match(textOf(lastTo(GURSIMER)), /File the TDS return \[T120\]/, "full list released");
   assert.equal(sent.filter((b) => b.to === OWNER).length, nOwner, "Ankit not pinged for the tap");
   assert.ok(!(await store.list("replies")).some((x) => x.data.phone === GURSIMER), "not in Replies to check");
+});
+
+
+/* ======================= Dec 2026 features ======================= */
+const alertsOf = async () => (await store.list("alerts")).map((r) => r.data);
+
+test("1 · in-app notifications: team updates land in the alerts collection Desk shows under the bell", async () => {
+  const before = (await alertsOf()).length;
+  const t = await D.addTask({ title: "Bell – check", next: "Do the bell check", with: "Praveen", area: "Firm" });
+  await processReply(await storeInbound({ id: "al1", from: PRAVEEN, type: "interactive", interactive: { button_reply: { id: `st:T${t.no}:done`, title: "Done" } } }));
+  const a = (await alertsOf()).slice(before);
+  assert.ok(a.some((x) => x.kind === "done" && x.who === "Praveen" && x.codes.includes("T" + t.no) && x.read === false), JSON.stringify(a));
+});
+
+test("2 · several tasks in one message get All Done / Partially Done / Not Done", async () => {
+  const mk3 = async (tag) => {
+    const xs = [];
+    for (const n of [1, 2, 3]) xs.push(await D.addTask({ title: `${tag} ${n}`, next: `Do ${tag} ${n}`, with: "Praveen", area: "Firm" }));
+    return xs;
+  };
+  const { sendTasks } = await import("../src/lib/whatsapp.js");
+  const send = async (xs) => {
+    const codes = xs.map((m) => "T" + m.no);
+    await sendTasks({ phone: PRAVEEN, name: "Praveen", text: "Hi Praveen Ji,\n\n" + xs.map((m, i) => `${i + 1}. ${m.next} [T${m.no}]`).join("\n"), taskCodes: codes, kind: "new" });
+    const b = lastTo(PRAVEEN);
+    assert.equal(b.type, "interactive", "buttons under the list");
+    const ids = b.interactive.action.buttons.map((x) => x.reply.id);
+    assert.deepEqual(b.interactive.action.buttons.map((x) => x.reply.title), ["All Done", "Partially Done", "Not Done"]);
+    return ids;
+  };
+  // All Done
+  let xs = await mk3("Bulk-all");
+  let ids = await send(xs);
+  await processReply(await storeInbound({ id: "bk1", from: PRAVEEN, type: "interactive", interactive: { button_reply: { id: ids[0], title: "All Done" } } }));
+  for (const m of xs) assert.equal((await task(m.no)).status, "done");
+  // Partially Done → "1 and 3"
+  xs = await mk3("Bulk-part");
+  ids = await send(xs);
+  await processReply(await storeInbound({ id: "bk2", from: PRAVEEN, type: "interactive", interactive: { button_reply: { id: ids[1], title: "Partially Done" } } }));
+  assert.match(textOf(lastTo(PRAVEEN)), /Which ones are done\?[\s\S]*1\. Bulk-part 1/);
+  await processReply(await storeInbound({ id: "bk3", from: PRAVEEN, type: "text", text: { body: "1 and 3" } }));
+  assert.deepEqual([await task(xs[0].no), await task(xs[1].no), await task(xs[2].no)].map((m) => m.status), ["done", "open", "done"]);
+  assert.match((await task(xs[1].no)).notes, /not done yet/);
+  assert.ok((await alertsOf()).some((a) => a.title === "Praveen – 2 of 3 done"));
+  // Not Done → reason
+  xs = await mk3("Bulk-none");
+  ids = await send(xs);
+  await processReply(await storeInbound({ id: "bk4", from: PRAVEEN, type: "interactive", interactive: { button_reply: { id: ids[2], title: "Not Done" } } }));
+  assert.match(textOf(lastTo(PRAVEEN)), /What is holding them up/);
+  await processReply(await storeInbound({ id: "bk5", from: PRAVEEN, type: "text", text: { body: "Waiting for client data, by Monday" } }));
+  for (const m of xs) {
+    const t = await task(m.no);
+    assert.equal(t.status, "open");
+    assert.match(t.notes, /Praveen: Waiting for client data, by Monday/);
+  }
+});
+
+test("3 · the assistant edits and deletes calendar items, and shows tasks by code", async () => {
+  const ev = await D.addEvent({ title: "Bank meeting", date: D.addD(T, 2), time: "11:00", type: "Meeting" });
+  ownerAnswer = { ...empty, event_updates: [{ id: ev.id, date: D.addD(T, 3), time: "15:00" }] };
+  assert.match((await handleOwner("bank meeting ko parso ke baad 3 baje kar do")).reply, /📅 Updated: .* 15:00 – Bank meeting/);
+  const e2 = (await D.allEvents()).find((x) => x.id === ev.id);
+  assert.deepEqual([e2.date, e2.time], [D.addD(T, 3), "15:00"]);
+  ownerAnswer = { ...empty, event_deletes: [ev.id] };
+  assert.match((await handleOwner("bank meeting cancel")).reply, /Delete this\?[\s\S]*Bank meeting/);
+  assert.match((await handleOwner("yes")).reply, /deleted from the calendar/);
+  assert.equal((await D.allEvents()).some((x) => x.id === ev.id), false);
+  const any = (await D.allTasks()).find((m) => m.no && m.status === "open");
+  ownerAnswer = { ...empty, reads: ["T" + any.no] };
+  assert.match((await handleOwner(`T${any.no} ka status batao`)).reply, new RegExp(`\\*T${any.no}\\* ${any.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+});
+
+test("4 · conversation history reaches the AI; “clear chat” wipes it", async () => {
+  ownerAnswer = { ...empty, chat: true };
+  chatAnswer = "Noted the context.";
+  await handleOwner("Rajnish ka data aa gaya kya?");
+  await handleOwner("aur Lalit ji ka?");
+  const last = prompts.at(-1).system;
+  assert.match(last, /Ankit \(.*\): Rajnish ka data aa gaya kya\?/, "earlier message in the prompt");
+  assert.match(last, /You \(.*\): Noted the context\./, "earlier answer in the prompt");
+  assert.match((await handleOwner("clear chat")).reply, /cleared our chat history/);
+  ownerAnswer = { ...empty, chat: true };
+  await handleOwner("kuch naya?");
+  assert.match(prompts.at(-1).system, /\(no earlier messages\)/);
+});
+
+test("5 · a task for someone not in the team: asks for the number, adds them, sends the task", async () => {
+  ownerAnswer = { ...empty, tasks: [{ who: "Rahul", phone: "", kind: "effort", title: "Neha Ent – GST reconciliation", next: "Reconcile GSTR-2B for Neha Enterprises for November", area: "Neha Enterprises", contact: "", date: "", p: "P2", match: "" }] };
+  const ask = await handleOwner("Rahul ko Neha Enterprises ka November GST reconciliation de do");
+  assert.match(ask.reply, /Who is \*Rahul\*\? They are not in your team yet/);
+  assert.equal((await D.allTasks()).some((m) => m.title === "Neha Ent – GST reconciliation"), false, "not created before the number");
+  const n = sent.length;
+  const r = await handleOwner("98765 43210");
+  assert.match(r.reply, /👤 Added \*Rahul\* \(\+919876543210\) to your team/);
+  const c = (await store.get("config", "main")).data;
+  assert.ok(c.people.includes("Rahul"));
+  assert.equal(c.phones.Rahul, "919876543210");
+  const m = (await D.allTasks()).find((x) => x.title === "Neha Ent – GST reconciliation");
+  assert.equal(m.with, "Rahul");
+  assert.ok(sent.slice(n).some((b) => b.to === "919876543210"), "task sent to Rahul");
+  // number given in the same message: added at once
+  ownerAnswer = { ...empty, tasks: [{ who: "Rohit Verma", phone: "9811122233", kind: "call", title: "Rohit – vendor KYC", next: "Collect vendor KYC forms", area: "Firm", contact: "", date: "", p: "P2", match: "" }] };
+  assert.match((await handleOwner("Rohit Verma 9811122233 ko vendor KYC collect karne ko bolo")).reply, /Added \*Rohit Verma\* \(\+919811122233\)/);
+  // "me" keeps it with Ankit
+  ownerAnswer = { ...empty, tasks: [{ who: "Kabir", phone: "", kind: "call", title: "Kabir – intro call", next: "Call Kabir", area: "Firm", contact: "", date: "", p: "P2", match: "" }] };
+  await handleOwner("Kabir ko intro call ka task de do");
+  assert.match((await handleOwner("me")).reply, /kept with you/);
+  assert.equal((await D.allTasks()).find((x) => x.title === "Kabir – intro call").with, "Ankit");
+});
+
+test("6 · Reply from Desk's Replies to check goes to that person from the business number", async () => {
+  await store.set("replies", "rp-x1", { name: "Sachin", phone: SACHIN, text: "Need the login for the portal", at: new Date().toISOString(), codes: [], status: "review" });
+  const r = await conn.reply_to({ reply_id: "rp-x1", text: "Sent on email, please check." });
+  assert.equal(r.ok, true);
+  assert.equal(textOf(lastTo(SACHIN)), "Sent on email, please check.");
+  assert.equal((await store.get("replies", "rp-x1")).data.replied, "Sent on email, please check.");
 });

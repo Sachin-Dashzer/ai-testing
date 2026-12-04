@@ -22,4 +22,4 @@ DocSchema.index({ coll: 1, "data.status": 1 });
 
 export const Doc = mongoose.model("Doc", DocSchema);
 
-export const COLLECTIONS = new Set(["matters", "events", "posts", "netev", "netppl", "replies", "config"]);
+export const COLLECTIONS = new Set(["matters", "events", "posts", "netev", "netppl", "replies", "alerts", "config"]);

@@ -2,6 +2,7 @@ import { cfg } from "../config.js";
 import { Outbox } from "../models/Outbox.js";
 import { Reply } from "../models/Reply.js";
 import { aiReady, chatJSON, transcribe, voiceReady } from "./ai.js";
+import { alert } from "./alerts.js";
 import { STATUS_SYSTEM } from "./assistant/prompts.js";
 import * as D from "./desk.js";
 import { matchReply } from "./matcher.js";
@@ -12,6 +13,8 @@ const IST = { timeZone: "Asia/Kolkata", day: "numeric", month: "short" };
 const fmtToday = () => new Date().toLocaleDateString("en-IN", IST);
 const digits = (p) => String(p || "").replace(/\D/g, "");
 const BTN_RE = /^st:([^:]+):(done|working|remark)$/;
+// All Done / Partially Done / Not Done under a message with several tasks: "bk:<outbox id>:all|part|none"
+const BULK_RE = /^bk:([^:]+):(all|part|none)$/;
 
 /** Who is this number? Looks it up in Desk's phone book (config/main.phones). */
 async function nameFor(phone, fallback) {
@@ -144,11 +147,18 @@ async function finish(reply, status, codes = []) {
   await reply.save();
 }
 
-/** Tell Ankit what the team just said (the chatbot's "every status reaches Ankit as it happens"). */
-async function tellOwner(lines) {
-  if (!cfg.assistant.notifyOwner || !lines.length) return;
+/**
+ * Tell Ankit what the team just said: a notification in Desk (the bell), and – with NOTIFY_OWNER – on WhatsApp.
+ * meta.kind: done · working · stuck · remark · message; meta.who: the team member.
+ */
+async function tellOwner(lines, meta = {}) {
+  if (!lines.length) return;
+  const codes = [...new Set(lines.join(" ").match(/\b[AT]\d{1,6}\b/g) || [])];
+  const plain = (t) => String(t).replace(/\*/g, "").replace(/_/g, "").trim();
+  await alert({ kind: meta.kind || "message", title: meta.title || plain(lines[0]), body: (meta.title ? lines : lines.slice(1)).map(plain).join("\n"), who: meta.who || "", codes });
+  if (!cfg.assistant.notifyOwner) return;
   const owner = D.ownerPhone(await D.deskConfig());
-  if (owner) await toOwner(owner, lines.join("\n"), [...new Set(lines.join(" ").match(/\b[AT]\d{1,6}\b/g) || [])]);
+  if (owner) await toOwner(owner, lines.join("\n"), codes);
 }
 
 async function titleOf(code) {
@@ -156,14 +166,101 @@ async function titleOf(code) {
   return t ? `${code} ${t.data.title}` : code;
 }
 
-/* --- Remark button: the next message from that person is the remark --- */
+/*
+ * After some buttons the person's NEXT message is the answer:
+ *   Remark          → { code }                    the message is a remark on that task
+ *   Partially Done  → { mode: "partial", codes }  the message says which of those tasks are done
+ *   Not Done        → { mode: "reason", codes }   the message is the reason / expected date for all of them
+ */
 const AWAIT = "_await";
-async function takeRemark(reply) {
+async function takeAwait(reply) {
   const w = await store.get(AWAIT, reply.phone);
   if (!w) return null;
   await store.remove(AWAIT, reply.phone);
   if (Date.now() - new Date(w.data.at).getTime() > 12 * 3600 * 1000 || !reply.text) return null;
-  return w.data.code;
+  return w.data;
+}
+const tasksList = async (codes) => (await tasksFor(codes)).filter((t) => t.open);
+const numbered = (ts) => ts.map((t, i) => `${i + 1}. ${t.title} [${t.code}]`).join("\n");
+
+async function onBulk(reply) {
+  const [, rowId, action] = BULK_RE.exec(reply.button);
+  const row = await Outbox.findById(rowId).lean().catch(() => null);
+  const open = row ? await tasksList(row.taskCodes || []) : [];
+  if (!open.length) {
+    await finish(reply, "ignored");
+    if (waReady()) sendText(reply.phone, "Thanks – these are already closed.").catch(() => {});
+    return { outcome: "ignored", codes: [] };
+  }
+  const codes = open.map((t) => t.code);
+  if (action === "all") {
+    if (!cfg.autoClose) {
+      await toReview(reply, codes, "tapped All Done");
+      await finish(reply, "review", codes);
+      await tellOwner([`*${reply.name}* tapped ✅ All Done on ${codes.length} tasks – check them in Desk.`, ...open.map((t) => `• ${t.code} ${t.title}`)], { kind: "done", who: reply.name, title: `${reply.name} says all ${codes.length} are done – check` });
+      return { outcome: "review", codes };
+    }
+    const closed = await closeTasks(codes, reply, "server");
+    await finish(reply, "closed", closed);
+    await tellOwner([`*${reply.name}*: ✅ All Done (${closed.length})`, ...open.filter((t) => closed.includes(t.code)).map((t) => `✅ Done – ${t.code} ${t.title}`)], { kind: "done", who: reply.name, title: `${reply.name} – all ${closed.length} done` });
+    if (waReady()) sendText(reply.phone, `Thanks ${reply.name} Ji – all ${closed.length} marked done.`).catch(() => {});
+    return { outcome: "closed", codes: closed };
+  }
+  if (action === "part") {
+    await store.set(AWAIT, reply.phone, { mode: "partial", codes, at: new Date().toISOString() });
+    await finish(reply, "noted", codes);
+    if (waReady()) sendText(reply.phone, `Which ones are done? Reply with their numbers, e.g. “1 and 3”.\n\n${numbered(open)}`).catch(() => {});
+    return { outcome: "noted", codes };
+  }
+  // none
+  for (const t of open) await noteTask(t.code, `${reply.name}: not done yet (WhatsApp)`);
+  await store.set(AWAIT, reply.phone, { mode: "reason", codes, at: new Date().toISOString() });
+  await finish(reply, "noted", codes);
+  await tellOwner([`*${reply.name}*: ❌ Not done yet (${codes.length})`, ...open.map((t) => `• ${t.code} ${t.title}`)], { kind: "stuck", who: reply.name, title: `${reply.name} – ${codes.length} not done yet` });
+  if (waReady()) sendText(reply.phone, "Noted. What is holding them up, and by when can we expect them? Reply here – it goes to Ankit.").catch(() => {});
+  return { outcome: "noted", codes };
+}
+
+/** The answer after Partially Done: which of those tasks are done. */
+async function onPartial(reply, codes) {
+  const tasks = await tasksList(codes);
+  let done = [];
+  let res = matchReply(reply.text, tasks);
+  // They were asked "which ones are done?", so "1 and 3" on its own means 1 and 3 are done
+  if (res.kind !== "closed" && !/\b(not|nahi|nhi|pending|baaki|baki|left|remaining)\b/i.test(reply.text)) res = matchReply(`${reply.text} done`, tasks);
+  if (res.kind === "closed") done = res.codes;
+  else {
+    const ai = await aiStatus(reply, tasks);
+    if (ai) done = ai.ups.filter((u) => u.status === "done").map((u) => u.code);
+  }
+  if (!done.length) {
+    await toReview(reply, tasks.map((t) => t.code), "partially done – could not tell which");
+    await finish(reply, "review", []);
+    await tellOwner([`*${reply.name}* says some are done: “${reply.text.slice(0, 120)}” – it is in Replies to check.`], { kind: "message", who: reply.name, title: `${reply.name} – partly done, check which` });
+    if (waReady()) sendText(reply.phone, "Thanks – Ankit will check which ones are done.").catch(() => {});
+    return { outcome: "review", codes: [] };
+  }
+  const closed = cfg.autoClose ? await closeTasks(done, reply, "server") : [];
+  const left = tasks.filter((t) => !done.includes(t.code));
+  for (const t of left) await noteTask(t.code, `${reply.name}: not done yet (partly done list)`);
+  if (!cfg.autoClose) await toReview(reply, done, "says these are done");
+  await finish(reply, cfg.autoClose ? "closed" : "review", closed);
+  await tellOwner(
+    [`*${reply.name}*: 🟡 Partially done`, ...tasks.filter((t) => done.includes(t.code)).map((t) => `✅ Done – ${t.code} ${t.title}`), ...left.map((t) => `⏳ Still open – ${t.code} ${t.title}`)],
+    { kind: "done", who: reply.name, title: `${reply.name} – ${done.length} of ${tasks.length} done` }
+  );
+  if (waReady()) sendText(reply.phone, `Thanks ${reply.name} Ji – ${done.length} marked done${left.length ? `, ${left.length} still open` : ""}.`).catch(() => {});
+  return { outcome: cfg.autoClose ? "closed" : "review", codes: closed };
+}
+
+/** The answer after Not Done: the reason or expected date, noted on every task. */
+async function onReason(reply, codes) {
+  const tasks = await tasksList(codes);
+  for (const t of tasks) await noteTask(t.code, `${reply.name}: ${reply.text}`);
+  await finish(reply, "noted", codes);
+  await tellOwner([`*${reply.name}* – why not done (${tasks.length}):\n“${reply.text}”`], { kind: "remark", who: reply.name, title: `${reply.name} – reason for not done` });
+  if (waReady()) sendText(reply.phone, "Thanks – sent to Ankit.").catch(() => {});
+  return { outcome: "noted", codes };
 }
 
 async function onButton(reply) {
@@ -175,18 +272,18 @@ async function onButton(reply) {
     if (!closed.length && t.data.status !== "done") {
       await toReview(reply, [code], "tapped Done");
       await finish(reply, "review", [code]);
-      await tellOwner([`*${reply.name}* tapped ✅ Done on ${await titleOf(code)} – check it in Desk.`]);
+      await tellOwner([`*${reply.name}* tapped ✅ Done on ${await titleOf(code)} – check it in Desk.`], { kind: "done", who: reply.name });
       return { outcome: "review", codes: [code] };
     }
     await finish(reply, closed.length ? "closed" : "ignored", closed);
-    if (closed.length) await tellOwner([`*${reply.name}*: ✅ Done – ${await titleOf(code)}`]);
+    if (closed.length) await tellOwner([`*${reply.name}*: ✅ Done – ${await titleOf(code)}`], { kind: "done", who: reply.name });
     if (waReady()) sendText(reply.phone, `Thanks ${reply.name} Ji – ${code} marked done.`).catch(() => {});
     return { outcome: closed.length ? "closed" : "ignored", codes: closed };
   }
   if (action === "working") {
     await noteTask(code, `${reply.name}: working on it (WhatsApp)`);
     await finish(reply, "noted", [code]);
-    await tellOwner([`*${reply.name}*: ⏳ Working – ${await titleOf(code)}`]);
+    await tellOwner([`*${reply.name}*: ⏳ Working – ${await titleOf(code)}`], { kind: "working", who: reply.name });
     if (waReady()) sendText(reply.phone, `Noted – ${code} in progress. Thanks!`).catch(() => {});
     return { outcome: "noted", codes: [code] };
   }
@@ -219,19 +316,23 @@ const OPENER = /^(view tasks|view task|show tasks|ok|okay|ok sir|ok ji|yes|haan|
 
 export async function processReply(reply) {
   const released = await flushPending(reply.phone).catch(() => 0);
-  if ((reply.button && !BTN_RE.test(reply.button)) || (released && OPENER.test(reply.text || ""))) {
+  if ((reply.button && !BTN_RE.test(reply.button) && !BULK_RE.test(reply.button)) || (released && OPENER.test(reply.text || ""))) {
     // Tapping "View tasks" (or answering "ok") opens the 24-hour window; the waiting task list was just sent.
     await finish(reply, "ignored");
     return { outcome: "ignored", codes: [] };
   }
 
   if (reply.button && BTN_RE.test(reply.button)) return onButton(reply);
+  if (reply.button && BULK_RE.test(reply.button)) return onBulk(reply);
 
-  const remarkOn = await takeRemark(reply);
+  const waiting = await takeAwait(reply);
+  if (waiting && waiting.mode === "partial") return onPartial(reply, waiting.codes);
+  if (waiting && waiting.mode === "reason") return onReason(reply, waiting.codes);
+  const remarkOn = waiting && waiting.code;
   if (remarkOn) {
     await noteTask(remarkOn, `remark from ${reply.name}: ${reply.text}`);
     await finish(reply, "noted", [remarkOn]);
-    await tellOwner([`*${reply.name}* – remark on ${await titleOf(remarkOn)}:\n“${reply.text}”`]);
+    await tellOwner([`*${reply.name}* – remark on ${await titleOf(remarkOn)}:\n“${reply.text}”`], { kind: "remark", who: reply.name, title: `${reply.name} – remark on ${await titleOf(remarkOn)}` });
     if (waReady()) sendText(reply.phone, "Thanks – sent to Ankit.").catch(() => {});
     return { outcome: "noted", codes: [remarkOn] };
   }
@@ -245,7 +346,7 @@ export async function processReply(reply) {
     if (cfg.thankYou && waReady() && closed.length) {
       sendText(reply.phone, `Thanks ${reply.name} Ji – noted ${closed.length} done.`).catch(() => {});
     }
-    if (closed.length) await tellOwner([`*${reply.name}* (“${reply.text.slice(0, 80)}”):`, ...(await Promise.all(closed.map(async (c) => `✅ Done – ${await titleOf(c)}`)))]);
+    if (closed.length) await tellOwner([`*${reply.name}* (“${reply.text.slice(0, 80)}”):`, ...(await Promise.all(closed.map(async (c) => `✅ Done – ${await titleOf(c)}`)))], { kind: "done", who: reply.name, title: `${reply.name} – ${closed.length} done` });
     return { outcome: "closed", codes: closed };
   }
   if (res.kind === "ignored") {
@@ -288,7 +389,11 @@ export async function processReply(reply) {
     const needsLook = !cfg.autoClose && ai.ups.some((u) => u.status === "done");
     if (needsLook) await toReview(reply, ai.ups.filter((u) => u.status === "done").map((u) => u.code), "says done");
     await finish(reply, needsLook ? "review" : closedNow.length ? "closed" : "noted", [...closedNow, ...noted]);
-    await tellOwner([`*${reply.name}* has replied${reply.voice ? " (voice)" : ""}: “${reply.text.slice(0, 120)}”`, ...told]);
+    await tellOwner([`*${reply.name}* has replied${reply.voice ? " (voice)" : ""}: “${reply.text.slice(0, 120)}”`, ...told], {
+      kind: closedNow.length ? "done" : ai.ups.some((u) => u.status === "stuck") ? "stuck" : "working",
+      who: reply.name,
+      title: `${reply.name} – ${[closedNow.length && closedNow.length + " done", ai.ups.filter((u) => u.status === "working").length && "working", ai.ups.some((u) => u.status === "stuck") && "stuck"].filter(Boolean).join(", ") || "update"}`,
+    });
     if (waReady()) sendText(reply.phone, "Updated – thank you.").catch(() => {});
     return { outcome: closedNow.length ? "closed" : "noted", codes: [...closedNow, ...noted] };
   }
@@ -297,6 +402,6 @@ export async function processReply(reply) {
   const candidates = res.codes.length ? res.codes : tasks.filter((t) => t.open).map((t) => t.code);
   await toReview(reply, candidates, res.reason);
   await finish(reply, "review", []);
-  await tellOwner([`*${reply.name}* wrote${reply.voice ? " (voice)" : ""}: “${(reply.text || reply.media.join(", ")).slice(0, 160)}” – it is in Replies to check.`]);
+  await tellOwner([`*${reply.name}* wrote${reply.voice ? " (voice)" : ""}: “${(reply.text || reply.media.join(", ")).slice(0, 160)}” – it is in Replies to check.`], { kind: "message", who: reply.name, title: `${reply.name} sent a message` });
   return { outcome: "review", codes: candidates };
 }

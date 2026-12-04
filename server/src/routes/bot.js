@@ -12,6 +12,7 @@ botRoutes.use(requireUser);
 botRoutes.get("/status", (req, res) => res.json({ whatsapp: waReady() }));
 botRoutes.post("/send_tasks", wrap(async (req, res) => res.json(await conn.send_tasks(req.body))));
 botRoutes.get("/replies", wrap(async (req, res) => res.json(await conn.list_replies({ status: req.query.status || "new" }))));
+botRoutes.post("/reply", wrap(async (req, res) => res.json(await conn.reply_to(req.body || {}))));
 botRoutes.post("/to_owner", wrap(async (req, res) => res.json(await conn.to_owner(req.body || {}))));
 botRoutes.post("/assistant", wrap(async (req, res) => res.json(await conn.assistant(req.body || {}))));
 botRoutes.post("/ack_replies", wrap(async (req, res) => res.json(await conn.ack_replies({ acks: req.body.acks, close_here: true, by: "desk" }))));

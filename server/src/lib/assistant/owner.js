@@ -34,6 +34,31 @@ async function getState() {
 }
 const setState = (s) => store.set(...STATE, s);
 
+/* ---------- conversation history (Ankit <-> assistant), so follow-ups are understood ---------- */
+const CHAT = "_chat";
+const CHAT_KEEP = 200; // stored turns
+const CHAT_SHOW = 16; // turns shown to the AI
+const CHAT_DAYS = 3; // how far back
+export async function chatHistory(limit = CHAT_SHOW) {
+  const since = new Date(Date.now() - CHAT_DAYS * 864e5).toISOString();
+  return (await store.list(CHAT))
+    .map((r) => ({ id: r.id, ...r.data }))
+    .filter((x) => String(x.at) >= since)
+    .sort((a, b) => String(a.at).localeCompare(String(b.at)))
+    .slice(-limit);
+}
+async function rememberTurn(role, text) {
+  if (!text) return;
+  await store.add(CHAT, { role, text: String(text).slice(0, 800), at: new Date().toISOString() });
+  const all = await store.list(CHAT);
+  if (all.length > CHAT_KEEP) for (const r of all.sort((a, b) => String(a.data.at).localeCompare(String(b.data.at))).slice(0, all.length - CHAT_KEEP)) await store.remove(CHAT, r.id);
+}
+async function clearChat() {
+  for (const r of await store.list(CHAT)) await store.remove(CHAT, r.id);
+}
+const historyText = (h) =>
+  h.length ? h.map((x) => `${x.role === "ankit" ? "Ankit" : "You"} (${new Date(x.at).toLocaleString("en-IN", { timeZone: D.TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}): ${x.text}`).join("\n") : "(no earlier messages)";
+
 /* ---------- memory (facts Ankit asked to keep; ride in every prompt) ---------- */
 export async function memories() {
   return (await store.list("_memory")).map((r) => ({ id: r.id, ...r.data })).sort((a, b) => String(a.at).localeCompare(String(b.at)));
@@ -82,7 +107,7 @@ Just tell me in words or a voice note, e.g.
 • "Remember I don't take calls after 9"
 
 *Commands*
-list · today · wrap · team · calendar · memory · forget 2
+list · today · wrap · team · calendar · memory · forget 2 · clear chat
 T95 (details) · T95 done · T95 reopen · T95 delete · T95 urgent · T95 hold mon · T95 send`;
 }
 
@@ -196,6 +221,8 @@ async function applyUpdate(v, m, u, lines, toSend) {
   if (u.next) patch.next = String(u.next);
   if (u.p === "P1" || u.p === "P2") patch.p = u.p;
   if (u.kind === "call" || u.kind === "effort") patch.kind = u.kind;
+  if (u.area && D.areasOf(v.C).includes(u.area)) patch.area = u.area;
+  if (typeof u.contact === "string" && u.contact) patch.contact = u.contact;
   if (D.okDate(u.date)) {
     patch.date = u.date;
     notes.push("new date " + D.fmtD(u.date));
@@ -239,7 +266,24 @@ async function apply(parsed, v) {
 
   for (const t of parsed.tasks || []) {
     if (!t || !t.title) continue;
-    const who = D.matchName(t.who, team) || "Ankit";
+    const named = String(t.who || "").trim();
+    let who = D.matchName(named, team);
+    if (!who && named) {
+      // Given to somebody who is not in the team yet: add them if he gave a number, otherwise ask for it
+      const ph = D.normPhone(t.phone);
+      if (ph) {
+        who = await D.addPerson(named, ph);
+        if (!team.includes(who)) team.push(who);
+        v.TEAM = team;
+        lines.push(`👤 Added *${who}* (+${ph}) to your team`);
+      } else {
+        const p = (parsed.newPeople ||= []).find((x) => x.name.toLowerCase() === named.toLowerCase());
+        if (p) p.tasks.push(t);
+        else parsed.newPeople.push({ name: named, tasks: [t] });
+        continue;
+      }
+    }
+    who = who || "Ankit";
     const prev = t.match ? D.byCode(v.M, t.match) : null;
     if (prev && v.open(prev)) {
       // Same as Desk's addAll(): progress on an existing task
@@ -282,10 +326,37 @@ async function apply(parsed, v) {
     await applyUpdate(v, m, u, lines, toSend);
   }
 
+  for (const u of parsed.event_updates || []) {
+    const e = u && v.E.find((x) => x.id === u.id);
+    if (!e) {
+      if (u && u.id) lines.push(`⚠️ No calendar item ${u.id}`);
+      continue;
+    }
+    const patch = {};
+    for (const k of ["title", "where", "notes"]) if (typeof u[k] === "string" && u[k]) patch[k] = u[k];
+    if (D.okDate(u.date)) patch.date = u.date;
+    if (typeof u.time === "string" && /^(\d{2}:\d{2})?$/.test(u.time)) patch.time = u.time;
+    if (D.ETYPES.includes(u.type)) patch.type = u.type;
+    if (!Object.keys(patch).length) continue;
+    await D.patchEvent(e.id, patch);
+    Object.assign(e, patch);
+    lines.push(`📅 Updated: ${D.fmtW(e.date)}${e.time ? " " + e.time : ""} – ${e.title}`);
+  }
+
+  for (const code of parsed.reads || []) {
+    const m = D.byCode(v.M, code);
+    lines.push(m ? taskInfo(v, m) : `⚠️ ${code} – no such task`);
+  }
+
   const del = [];
   for (const code of parsed.deletes || []) {
     const m = D.byCode(v.M, code);
     if (m) del.push(m);
+  }
+  const delEv = [];
+  for (const id of parsed.event_deletes || []) {
+    const e = v.E.find((x) => x.id === id);
+    if (e) delEv.push(e);
   }
 
   for (const r of parsed.replies || []) {
@@ -315,7 +386,7 @@ async function apply(parsed, v) {
         lines.push(`➕ ${label(v, m)} · ${name} · ${m.area}${m.date ? " · " + D.fmtW(m.date) : ""}${m.p === "P1" ? " · P1" : ""} – ${res}`);
       else lines.push(`   ↳ ${v.code(m)} ${res}`);
   }
-  return { lines, del };
+  return { lines, del, delEv, newPeople: parsed.newPeople || [] };
 }
 
 /* ---------- conversation ---------- */
@@ -330,7 +401,7 @@ async function chatReply(text, v) {
     `Calendar next 14 days: ` + (v.E.filter((e) => e.date >= v.T && e.date <= D.addD(v.T, 14)).sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || ""))).map((e) => `${D.fmtW(e.date)} ${e.time || ""} ${e.title}`).join("; ") || "none"),
     `Done today: ` + (v.doneToday().map((m) => v.code(m) + " " + m.title).join("; ") || "none"),
   ].join("\n");
-  const sys = CHAT_SYSTEM.replace("{assistant}", NAME()).replace("{now}", nowText(v)).replace("{memory}", mem).replace("{context}", ctx);
+  const sys = CHAT_SYSTEM.replace("{assistant}", NAME()).replace("{now}", nowText(v)).replace("{memory}", mem).replace("{context}", ctx).replace("{history}", historyText(await chatHistory()));
   try {
     const r = await chatJSON(sys, text, { maxTokens: 800 });
     if (r && typeof r.text === "string" && r.text.trim()) return r.text.trim();
@@ -345,6 +416,8 @@ function nowText(v) {
   return `${D.weekdayName(v.T)} ${D.fmtD(v.T)} ${v.T.slice(0, 4)}, ${c.hm} IST`;
 }
 
+const LISTS = ["tasks", "events", "updates", "deletes", "replies", "memories", "unclear", "event_updates", "event_deletes", "reads"];
+
 async function understand(text, v) {
   const team = v.TEAM;
   const open = v.M.filter(v.open)
@@ -357,10 +430,13 @@ async function understand(text, v) {
     .slice(0, 25)
     .map((m) => `${v.code(m)} | ${m.title} | ${v.isTeam(m) ? m.with : "Ankit"}`)
     .join("\n");
-  const events = v.E.filter((e) => e.date >= v.T && e.date <= D.addD(v.T, 14))
-    .map((e) => `${e.id} | ${e.date} ${e.time || ""} | ${e.title}`)
+  const events = v.E.filter((e) => e.date >= D.addD(v.T, -3) && e.date <= D.addD(v.T, 60))
+    .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")))
+    .slice(0, 120)
+    .map((e) => `${e.id} | ${e.date} ${e.time || ""} | ${e.title}${e.where ? " | " + e.where : ""}`)
     .join("\n");
   const mem = (await memories()).map((m) => "- " + m.text).join("\n");
+  const hist = historyText(await chatHistory());
   const sys = OWNER_SYSTEM.replace("{assistant}", NAME())
     .replace("{business}", BUSINESS)
     .replace("{now}", nowText(v))
@@ -372,9 +448,10 @@ async function understand(text, v) {
     .replace("{open}", open || "(none)")
     .replace("{closed}", closed || "(none)")
     .replace("{events}", events || "(none)")
-    .replace("{memory}", mem || "(nothing yet)");
+    .replace("{memory}", mem || "(nothing yet)")
+    .replace("{history}", hist);
   const p = await chatJSON(sys, text, { maxTokens: 3000 });
-  for (const k of ["tasks", "events", "updates", "deletes", "replies", "memories", "unclear"]) if (!Array.isArray(p[k])) p[k] = [];
+  for (const k of LISTS) if (!Array.isArray(p[k])) p[k] = [];
   p.chat = p.chat === true;
   return p;
 }
@@ -477,10 +554,12 @@ async function command(text, v, ctxCodes) {
   return null; // e.g. "T95 ka kya hua" – let the AI read it
 }
 
-function askDelete(list, v) {
+function askDelete(list, v, events = []) {
+  const n = list.length + events.length;
   return {
-    reply: `Delete ${list.length > 1 ? "these" : "this"}?\n${list.map((m) => "🗑 " + label(v, m)).join("\n")}\n_Reply *yes* to delete. Anything else keeps ${list.length > 1 ? "them" : "it"}._`,
+    reply: `Delete ${n > 1 ? "these" : "this"}?\n${[...list.map((m) => "🗑 " + label(v, m)), ...events.map((e) => `🗑 📅 ${D.fmtW(e.date)}${e.time ? " " + e.time : ""} – ${e.title}`)].join("\n")}\n_Reply *yes* to delete. Anything else keeps ${n > 1 ? "them" : "it"}._`,
     pendingDelete: list.map((m) => m.id),
+    pendingEvents: events.map((e) => e.id),
   };
 }
 
@@ -490,14 +569,61 @@ function askDelete(list, v) {
  * @param {{quotedText?:string, contextCodes?:string[]}} o  the message he swiped onto, and the task codes it carried in order
  * @returns {Promise<{reply:string, codes?:string[]}>}
  */
-export async function handleOwner(text, { quotedText = "", contextCodes = [], stale = false } = {}) {
+export async function handleOwner(text, opts = {}) {
   text = String(text || "").trim();
+  const out = await respond(text, opts);
+  // Keep the conversation, so the next message can refer back to it ("same for Sachin", "move that to Friday")
+  if (text && out.reply && !/^(clear|forget|new) chat$/i.test(text)) {
+    await rememberTurn("ankit", text).catch(() => {});
+    await rememberTurn("assistant", out.reply).catch(() => {});
+  }
+  return out;
+}
+
+const PERSON_MS = 2 * 60 * 60 * 1000; // how long a "what is X's number?" question stays open
+
+async function respond(text, { quotedText = "", contextCodes = [], stale = false } = {}) {
   if (!text) return { reply: "Please send a text or a voice note." };
+  if (/^(clear|forget|new) chat$/i.test(text)) {
+    await clearChat();
+    return { reply: "Done – I have cleared our chat history. Tasks, calendar and what you asked me to remember are untouched." };
+  }
   const state = await getState();
   const fresh = (at) => at && Date.now() - at < FOLLOWUP_MS;
   // ...unless a delete is waiting, where "ok" means yes.
   if (ACK.test(text) && !(state.pendingDelete && fresh(state.pendingDelete.at))) return { reply: "" };
   const v = await D.loadView();
+
+  // Waiting for a new person's number ("Rahul's number?")
+  const waitingFor = state.pendingPerson && Date.now() - state.pendingPerson.at < PERSON_MS ? state.pendingPerson : null;
+  let stillWaiting = "";
+  if (waitingFor) {
+    const ph = D.normPhone(text);
+    const asks = (t) => t.map((x) => "• " + x.title).join("\n");
+    if (ph) {
+      const name = await D.addPerson(waitingFor.name, ph);
+      await setState({ ...state, pendingPerson: null });
+      const v2 = await D.loadView();
+      const { lines } = await apply({ tasks: waitingFor.tasks.map((t) => ({ ...t, who: name })) }, v2);
+      return { reply: [`Done, Ankit.`, `👤 Added *${name}* (+${ph}) to your team`, ...lines].join("\n") };
+    }
+    if (/^(me|mine|myself|i will|i'll do it|main karunga|mera|khud)\b/i.test(text)) {
+      await setState({ ...state, pendingPerson: null });
+      const { lines } = await apply({ tasks: waitingFor.tasks.map((t) => ({ ...t, who: "Ankit" })) }, v);
+      return { reply: ["Done, Ankit – kept with you.", ...lines].join("\n") };
+    }
+    if (/^(cancel|no|skip|leave it|chhodo|rehne do|mat karo)\b/i.test(text)) {
+      await setState({ ...state, pendingPerson: null });
+      return { reply: `Dropped: ${waitingFor.tasks.map((t) => t.title).join(", ")}.` };
+    }
+    stillWaiting = `\n\n_Still waiting for ${waitingFor.name}'s number for:_\n${asks(waitingFor.tasks)}`;
+  }
+  const r = await respondMain(text, v, state, fresh, { quotedText, contextCodes, stale });
+  if (stillWaiting && r.reply) r.reply += stillWaiting;
+  return r;
+}
+
+async function respondMain(text, v, state, fresh, { quotedText, contextCodes, stale }) {
 
   // A pending delete waits for "yes"
   if (state.pendingDelete && fresh(state.pendingDelete.at)) {
@@ -510,6 +636,12 @@ export async function handleOwner(text, { quotedText = "", contextCodes = [], st
         await D.deleteTask(m);
         lines.push(`🗑 ${label(v, m)} – deleted`);
       }
+      for (const id of state.pendingDelete.events || []) {
+        const e = v.E.find((x) => x.id === id);
+        if (!e) continue;
+        await D.deleteEvent(id);
+        lines.push(`🗑 📅 ${e.title} – deleted from the calendar`);
+      }
       return { reply: lines.join("\n") || "Already gone." };
     }
     if (/^(no|nahi|cancel|keep|mat karo)\b/i.test(text)) return { reply: "Kept. Nothing was deleted." };
@@ -518,7 +650,7 @@ export async function handleOwner(text, { quotedText = "", contextCodes = [], st
   const ctxCodes = contextCodes.length ? contextCodes : quotedText ? [...new Set(String(quotedText).match(/\b[AT]\d{1,6}\b/g) || [])] : [];
   const cmd = await command(text, v, ctxCodes);
   if (cmd) {
-    if (cmd.pendingDelete) await setState({ ...state, pendingDelete: { ids: cmd.pendingDelete, at: Date.now() } });
+    if (cmd.pendingDelete) await setState({ ...state, pendingDelete: { ids: cmd.pendingDelete, events: [], at: Date.now() } });
     return { reply: cmd.reply, codes: cmd.codes || [] };
   }
 
@@ -536,7 +668,7 @@ export async function handleOwner(text, { quotedText = "", contextCodes = [], st
     return { reply: "I could not read that just now. Please send it again in a minute." };
   }
 
-  const nothing = !parsed.tasks.length && !parsed.events.length && !parsed.updates.length && !parsed.deletes.length && !parsed.replies.length && !parsed.memories.length;
+  const nothing = !["tasks", "events", "updates", "deletes", "replies", "memories", "event_updates", "event_deletes", "reads"].some((k) => parsed[k].length);
   if (parsed.chat && nothing) {
     await setState({ ...state, unclear: null });
     // Meta re-delivered an old message: answering an hours-old "kaise ho" helps nobody.
@@ -544,14 +676,24 @@ export async function handleOwner(text, { quotedText = "", contextCodes = [], st
     return { reply: await chatReply(input, v) };
   }
 
-  const { lines, del } = await apply(parsed, v);
+  const { lines, del, delEv, newPeople } = await apply(parsed, v);
   const out = [];
-  if (lines.length) out.push(`Done, Ankit.`, ...lines);
+  const onlyReads = parsed.reads.length && lines.every((l) => !/^[➕✏️📅💬🧠👤✅]/u.test(l));
+  if (lines.length) out.push(...(onlyReads ? [] : [`Done, Ankit.`]), ...lines);
   let next = { ...state, unclear: null };
-  if (del.length) {
-    const ask = askDelete(del, v);
+  if (del.length || delEv.length) {
+    const ask = askDelete(del, v, delEv);
     out.push(ask.reply);
-    next.pendingDelete = { ids: ask.pendingDelete, at: Date.now() };
+    next.pendingDelete = { ids: ask.pendingDelete, events: ask.pendingEvents, at: Date.now() };
+  }
+  if (newPeople.length) {
+    // One question at a time: the first unknown person
+    const p = newPeople[0];
+    next.pendingPerson = { name: p.name, tasks: p.tasks, at: Date.now() };
+    out.push(
+      (out.length ? "\n" : "") +
+        `Who is *${p.name}*? They are not in your team yet.\nSend ${p.name}'s WhatsApp number and I will add them and send:\n${p.tasks.map((t) => "• " + t.title).join("\n")}\n_Or reply *me* to keep it yourself, or *cancel*._`
+    );
   }
   if (parsed.unclear.length) {
     out.push((out.length ? "\n" : "") + `I could not place this – who is it for, or when?\n• ${parsed.unclear.join("\n• ")}`);
@@ -570,12 +712,17 @@ export async function handleOwner(text, { quotedText = "", contextCodes = [], st
 export async function applyParsed(parsed = {}) {
   const v = await D.loadView();
   const p = { ...parsed };
-  for (const k of ["tasks", "events", "updates", "deletes", "replies", "memories", "unclear"]) if (!Array.isArray(p[k])) p[k] = [];
-  const { lines, del } = await apply(p, v);
+  for (const k of LISTS) if (!Array.isArray(p[k])) p[k] = [];
+  const { lines, del, delEv, newPeople } = await apply(p, v);
   for (const m of del) {
     await D.deleteTask(m);
     lines.push(`🗑 ${label(v, m)} – deleted`);
   }
+  for (const e of delEv) {
+    await D.deleteEvent(e.id);
+    lines.push(`🗑 📅 ${e.title} – deleted from the calendar`);
+  }
+  for (const n of newPeople) lines.push(`⚠️ ${n.name} is not in the team – add a phone number to give them a task`);
   if (p.unclear.length) lines.push(...p.unclear.map((u) => "⚠️ " + u));
   return { ok: true, lines };
 }

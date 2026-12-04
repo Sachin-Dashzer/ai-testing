@@ -179,6 +179,31 @@ export async function addEvent(v) {
   return { id: r.id, ...e };
 }
 
+export const patchEvent = (id, patch) => store.update("events", id, { ...patch, updated: stamp() });
+export const deleteEvent = (id) => store.remove("events", id);
+
+/** "9876543210", "+91 98765 43210", "098765 43210" → "919876543210"; "" if it is not a usable mobile number. */
+export function normPhone(raw) {
+  const m = String(raw || "").match(/\+?\d[\d\s-]{8,16}\d/);
+  if (!m) return "";
+  let d = digits(m[0]);
+  if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
+  if (d.length === 10) d = "91" + d;
+  return d.length >= 11 && d.length <= 15 ? d : "";
+}
+const titleCase = (n) => String(n).trim().replace(/\s+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** Adds a team member the way Desk does (config.people + config.phones). Returns the name as stored. */
+export async function addPerson(name, phone) {
+  const c = await deskConfig();
+  const n = BASE_TEAM.find((x) => x.toLowerCase() === String(name).trim().toLowerCase()) || titleCase(name);
+  const people = BASE_TEAM.includes(n) ? c.people || [] : [...new Set([...(c.people || []), n])];
+  const phones = { ...(c.phones || {}), [n]: digits(phone) };
+  if (await store.get("config", "main")) await store.update("config", "main", { people, phones });
+  else await store.set("config", "main", { people, phones });
+  return n;
+}
+
 /* ---------- message wording (same as Desk) ---------- */
 export const ji = (n) => {
   n = String(n || "").trim();

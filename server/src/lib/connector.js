@@ -103,3 +103,17 @@ export async function to_owner({ text }) {
     return { ok: false, error: closed ? "send any message to the business number first – it can write to you only within 24 hours of your last message" : e.message };
   }
 }
+
+/**
+ * Ankit answers a message from "Replies to check" (Desk's Today screen → Reply).
+ * Goes from the business number; inside the 24-hour window as plain text (they just wrote, so it normally is open).
+ */
+export async function reply_to({ reply_id, text }) {
+  if (!reply_id || !String(text || "").trim()) throw Object.assign(new Error("reply_id and text are required"), { status: 400 });
+  const row = await store.get("replies", String(reply_id));
+  const r = row ? row.data : await Reply.findById(reply_id).lean().catch(() => null);
+  if (!r || !r.phone) throw Object.assign(new Error("message not found"), { status: 404 });
+  const res = await sendTasks({ phone: r.phone, name: r.name, text: String(text).trim(), taskCodes: r.codes || r.quotedTaskCodes || [], kind: "other" });
+  if (row) await store.update("replies", String(reply_id), { replied: String(text).trim().slice(0, 500), repliedAt: new Date().toISOString() });
+  return { ok: true, used_template: res.used_template };
+}

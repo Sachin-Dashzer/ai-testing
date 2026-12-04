@@ -42,8 +42,21 @@ export const sendButtons = (phone, body, buttons) =>
     },
   });
 
-/** Text, or text with buttons when there are some and the body fits. */
-const sendBody = (phone, text, buttons) => (buttons && buttons.length && text.length <= 1024 ? sendButtons(phone, text, buttons) : sendText(phone, text));
+/** Text, or text with buttons. A body too long for buttons (1024) goes as text, with the buttons in a short message after it. */
+async function sendBody(phone, text, buttons) {
+  if (!buttons || !buttons.length) return sendText(phone, text);
+  if (text.length <= 1024) return sendButtons(phone, text, buttons);
+  const id = await sendText(phone, text);
+  await sendButtons(phone, "Tap to update all of the above:", buttons);
+  return id;
+}
+
+/** All Done / Partially Done / Not Done under a message with several tasks. The id carries the outbox row. */
+export const bulkButtons = (rowId) => [
+  { id: `bk:${rowId}:all`, title: "All Done" },
+  { id: `bk:${rowId}:part`, title: "Partially Done" },
+  { id: `bk:${rowId}:none`, title: "Not Done" },
+];
 
 /** Voice notes and files sent to the business number. */
 export async function downloadMedia(mediaId) {
@@ -88,9 +101,11 @@ export async function sendTasks({ phone, name, text, taskCodes = [], kind = "oth
   if (!waReady()) throw Object.assign(new Error("WhatsApp is not configured on the server"), { code: "not_configured" });
   if (!phone) throw Object.assign(new Error("No phone number"), { code: "no_phone" });
   const row = await Outbox.create({ phone, name, text, taskCodes, kind, buttons });
+  // Several tasks in one message: All Done / Partially Done / Not Done under it
+  if (!buttons.length && taskCodes.length > 1 && cfg.assistant.buttons) row.buttons = bulkButtons(String(row._id));
   try {
     if (await windowOpen(phone)) {
-      row.messageId = await sendBody(phone, text, buttons);
+      row.messageId = await sendBody(phone, text, row.buttons);
       row.sentAt = new Date();
     } else {
       if (!cfg.wa.templateName) throw Object.assign(new Error("24-hour window closed and no template configured (WA_TEMPLATE_NAME)"), { code: "no_template" });
