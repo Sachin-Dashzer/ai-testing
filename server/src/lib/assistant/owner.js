@@ -582,6 +582,12 @@ export async function handleOwner(text, opts = {}) {
 
 const PERSON_MS = 2 * 60 * 60 * 1000; // how long a "what is X's number?" question stays open
 
+/**
+ * One message from Ankit, start to finish. Split out of handleOwner so that every answer can be
+ * remembered for the next message (chat memory) without the memory write sitting in the middle of
+ * the work. Reads state before the "ok"/"thanks" guard on purpose: an acknowledgement is silent
+ * UNLESS a *fresh* delete is waiting, where "ok" means yes – an expired one must not swallow it.
+ */
 async function respond(text, { quotedText = "", contextCodes = [], stale = false } = {}) {
   if (!text) return { reply: "Please send a text or a voice note." };
   if (/^(clear|forget|new) chat$/i.test(text)) {
