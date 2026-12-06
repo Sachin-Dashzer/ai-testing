@@ -181,6 +181,8 @@ export async function installShim() {
     if (whatsapp) {
       window.deskBot = {
         send: (payload) => api("/api/bot/send_tasks", { method: "POST", body: payload }).catch((e) => ({ ok: false, error: e.message })),
+        // A task assigned in Desk: the server creates it (so it gets its code) and sends it to the person
+        assign: (payload) => api("/api/bot/add_task", { method: "POST", body: payload }),
         ack: (acks) => api("/api/bot/ack_replies", { method: "POST", body: { acks } }),
         // Morning brief / Evening wrap to Ankit's own WhatsApp, from the business number
         own: (payload) => api("/api/bot/to_owner", { method: "POST", body: payload }).catch((e) => ({ ok: false, error: e.message })),

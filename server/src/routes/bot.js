@@ -11,6 +11,8 @@ export const botRoutes = Router();
 botRoutes.use(requireUser);
 botRoutes.get("/status", (req, res) => res.json({ whatsapp: waReady() }));
 botRoutes.post("/send_tasks", wrap(async (req, res) => res.json(await conn.send_tasks(req.body))));
+/** A task assigned on a Desk screen: created here so it gets its number (T95) and goes out on WhatsApp at once. */
+botRoutes.post("/add_task", wrap(async (req, res) => res.json(await conn.add_task(req.body || {}))));
 botRoutes.get("/replies", wrap(async (req, res) => res.json(await conn.list_replies({ status: req.query.status || "new" }))));
 botRoutes.post("/reply", wrap(async (req, res) => res.json(await conn.reply_to(req.body || {}))));
 botRoutes.post("/to_owner", wrap(async (req, res) => res.json(await conn.to_owner(req.body || {}))));

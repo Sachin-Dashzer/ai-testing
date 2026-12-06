@@ -14,7 +14,7 @@ import { cfg } from "../../config.js";
 import { aiReady, chatJSON } from "../ai.js";
 import * as D from "../desk.js";
 import * as store from "../store.js";
-import { sendTasks, taskButtons, waReady } from "../whatsapp.js";
+import { sendTasks, waReady } from "../whatsapp.js";
 import { BUSINESS, CHAT_SYSTEM, OWNER_SYSTEM } from "./prompts.js";
 
 const STATE = ["_assistant", "owner"];
@@ -186,7 +186,6 @@ async function sendToPerson(name, items) {
       text: D.newTasksText(name, items, team),
       taskCodes: codes,
       kind: "new",
-      buttons: items.length === 1 && cfg.assistant.buttons ? taskButtons(codes[0]) : [],
     });
     const T = D.today();
     for (const m of items) await D.patchTask(m, { sent: true, sentAt: T }, `sent to ${name} on WhatsApp (via bot)`);

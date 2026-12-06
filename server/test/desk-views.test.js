@@ -46,7 +46,13 @@ function renderAll() {
     {id:"c",no:3,title:"Sudhir – GST return",area:"Sudhir",with:"Praveen",kind:"effort",status:"open",sent:false,date:T,p:"P1",notes:"",updated:T},
     {id:"d",no:4,title:"Call Rajnish",area:"EPC",with:"Ankit",kind:"call",status:"open",wait:"Rajnish",date:T,p:"P2",notes:"",updated:T},
     /* an older money task: no out, no amt – direction and figure still come off the title */
-    {id:"e",no:5,title:"Pay ₹12,000 to the vendor",area:"Money",with:"Ankit",kind:"call",status:"open",date:T,p:"P2",notes:"",updated:T}
+    {id:"e",no:5,title:"Pay ₹12,000 to the vendor",area:"Money",with:"Ankit",kind:"call",status:"open",date:T,p:"P2",notes:"",updated:T},
+    /* work on Ankit that is not money – the Today lists are built from these two */
+    {id:"h",no:8,title:"EPC – review the appeal draft",area:"EPC",with:"Ankit",kind:"effort",status:"open",date:T,p:"P1",notes:"",updated:T},
+    {id:"i",no:9,title:"Call Sudhir about the GST notice",area:"Sudhir",with:"Ankit",kind:"call",status:"open",date:T,p:"P2",notes:"",updated:T},
+    /* beyond today: proof that "All-time pending" reaches further than the Today lists */
+    {id:"f",no:6,title:"Advance tax – Q3 working",area:"EPC",with:"Ankit",kind:"effort",status:"open",date:addD(T,20),p:"P2",notes:"",updated:T},
+    {id:"g",no:7,title:"Filed the EPC appeal",area:"EPC",with:"Ankit",kind:"effort",status:"done",date:T,p:"P2",notes:"",updated:T}
   );
   E.push({id:"e1",title:"KST hearing",date:T,time:"11:00",type:"Hearing",area:"EPC",where:"Bulandshahr",notes:""});
 
@@ -60,15 +66,17 @@ function renderAll() {
   /* the Today filter must reach every task on you, and each slice must stay inside the whole */
   const onMe=mine().filter(m=>!m.wait&&!m.hold);
   const slices={};
-  for(const f of ["all","call","effort","wait","ahead"]){todayF=f;slices[f]=vToday()}
+  for(const f of ["all","call","effort","wait","ahead","pending"]){todayF=f;slices[f]=vToday()}
   todayF="all";
-  const counts={onMe:onMe.length,call:onMe.filter(m=>kindOf(m)==="call").length,effort:onMe.filter(m=>kindOf(m)!=="call").length};
+  const counts={onMe:onMe.length,call:onMe.filter(m=>kindOf(m)==="call").length,effort:onMe.filter(m=>kindOf(m)!=="call").length,pending:W().filter(open).length};
+  /* Glance: each number with its list open */
+  const gl={};for(const k of ["","first","wait","send","done"]){glO=k;gl[k]=vGlance()}glO="";
   /* message wording comes from one place: change it and every message changes */
   const before=waLink("Praveen",[M.find(x=>x.id==="c")]).txt;
   CFG.tpl={open:"quick one.",sign:"Thanks."};
   const after=waLink("Praveen",[M.find(x=>x.id==="c")]).txt;
   CFG.tpl=null;
-  globalThis.__R={threw,html,slices,counts,before,after,
+  globalThis.__R={threw,html,slices,counts,gl,before,after,
     out:mSum(money.filter(isOut)),rec:mSum(money.filter(m=>!isOut(m)))};
   `;
   const cut = src.lastIndexOf("}");
@@ -96,6 +104,32 @@ test("Today shows every task on you, and the filter only narrows the same list",
   assert.match(h, />Do first</, "the urgent ones lead");
   assert.ok(!h.includes("<span>Calls</span>") && !h.includes("<span>Effort</span>"), "calls and effort are filters, not sections");
   for (const f of ["all", "call", "effort", "wait", "ahead"]) assert.ok(R.slices[f].includes('data-tf="' + f + '"'), f + " chip");
+});
+
+test("Money tasks live on the Money tab and the Calendar, and nowhere else", () => {
+  const money = ["Recover from Explore", "Pay Himanshu", "Pay ₹12,000"];
+  for (const [k, h] of Object.entries(R.html))
+    if (k !== "vMoney" && k !== "vCal") for (const t of money) assert.ok(!h.includes(t), t + " shows on " + k);
+  for (const [f, h] of Object.entries(R.slices)) for (const t of money) assert.ok(!h.includes(t), t + " shows in Today · " + f);
+  for (const [k, h] of Object.entries(R.gl)) for (const t of money) assert.ok(!h.includes(t), t + " shows in Glance · " + (k || "tiles"));
+  for (const t of money) assert.ok(R.html.vMoney.includes(t), t + " is missing from Money itself");
+  assert.match(R.html.vCal, /Explore/, "the Calendar no longer carries the day's money");
+});
+
+test("Today's All-time pending list holds every open task, not only today's", () => {
+  const rows = (t) => ((t.split('<div class="tsec t">')[0]).match(/class="mr /g) || []).length;
+  assert.ok(R.slices.pending.includes('data-tf="pending"'), "the chip is there");
+  assert.ok(R.counts.pending > R.counts.onMe, "fixture proves nothing: everything open is already due today");
+  assert.equal(rows(R.slices.pending), R.counts.pending, "every open task has a row – team and later ones included");
+});
+
+test("A Glance number opens its own list instead of jumping to Today", () => {
+  const tiles = R.gl[""].split('class="gls"')[1].split("</div>")[0];
+  for (const k of ["first", "wait", "send", "done"]) assert.ok(tiles.includes('data-gl="' + k + '"'), k + " tile");
+  assert.ok(!tiles.includes("data-tab"), "a number still navigates away: " + tiles.slice(0, 160));
+  assert.match(R.gl.done, />Done today<[\s\S]*Filed the EPC appeal/, "the tasks closed today are listed in place");
+  assert.match(R.gl.first, />Do first<[\s\S]*class="mr /, "the do-first tasks are listed in place");
+  assert.ok(R.gl.done.includes('data-gl="done" aria-pressed="true"'), "the open number is marked");
 });
 
 test("A task row is never clipped", () => {
@@ -126,7 +160,7 @@ test("Setup gathers the settings and drives every message's wording", () => {
 
 test("Calendar shows tasks, reminders and money for the chosen day", () => {
   const h = R.html.vCal;
-  assert.match(h, />Tasks · 2</, "the day's two non-money tasks");
+  assert.match(h, />Tasks · 4</, "the day's four non-money tasks");
   assert.match(h, />Reminders · 1</, "the day's reminder");
   assert.match(h, /Money · 3 · ₹77K/, "the day's money, with its total");
   for (const m of ["task", "rem", "money"]) assert.ok(h.includes('data-addmode="' + m + '"'), "+ button for " + m);

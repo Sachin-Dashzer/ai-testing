@@ -13,7 +13,7 @@ const TEAM=["Praveen","Gursimer","Sachin","Piyush","CA Manish","Vaibhav","Himans
 const ETYPES=["Reminder","Hearing","Visit","Meeting","Session","Deadline","Call","Personal"];
 const QUICK={call:["Called – no answer","Spoke – they will revert","Reminded","Asked for documents","Meeting fixed"],effort:["Started","Draft ready – reviewing","Data received – reviewing","Points sent back","Waiting for inputs"]};
 let selMode=false,sel=new Set();
-let sumF={a:"",c:"call"},sumO=null,sumAll=false,calM="",calD="";let db=null,sample=null,dict=null,M=[],E=[],CFG={},tab="today",blk="",col="call",allF={q:"",st:"open",a:""},props=[],busy=false;
+let sumF={a:"",c:"call"},sumO=null,sumAll=false,calM="",calD="",calF="all";let db=null,sample=null,dict=null,M=[],E=[],CFG={},tab="today",blk="",col="call",allF={q:"",st:"open",a:""},props=[],busy=false;
 try{col=localStorage.getItem("ad.col")||"call"}catch(e){}
 const AREAS=()=>Array.isArray(CFG.areas)&&CFG.areas.length?CFG.areas:DEF_AREAS;
 const $=s=>document.querySelector(s);
@@ -40,15 +40,20 @@ const MON3=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","d
 const textDate=m=>{const t=[m.title,m.next,m.notes].join(" ");const r=/\b(\d{1,2})(?:st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/gi;let x,best="";const now=parse(T);
   while((x=r.exec(t))){const d=+x[1],mo=MON3.indexOf(x[2].toLowerCase());if(d<1||d>31)continue;let y=now.getFullYear();if(mo<now.getMonth()-2)y++;const v=y+"-"+String(mo+1).padStart(2,"0")+"-"+String(d).padStart(2,"0");if(v>=T&&(!best||v<best))best=v}
   return best};
+/* Money is not work to do: it has its own tab and its own row on the Calendar, and no other list
+   on the desk reads it. W() is every task but money – every list but Money and Calendar goes through it.
+   (All tasks still shows money when you pick the Money area yourself.) */
+const isMoney=m=>/^money$/i.test(String(m.area||"").trim());
+const W=()=>M.filter(m=>!isMoney(m));
 const later=m=>open(m)&&!isTeam(m)&&m.status==="open"&&!!m.date&&m.date>T;
-const mine=k=>M.filter(m=>open(m)&&!isTeam(m)&&!later(m)&&!isGrowth(m)&&!/potential/i.test(m.area||"")&&(!k||kindOf(m)===k));
-const laterL=()=>M.filter(later).sort((a,b)=>a.date.localeCompare(b.date));
-const team=()=>M.filter(m=>open(m)&&isTeam(m));
+const mine=k=>W().filter(m=>open(m)&&!isTeam(m)&&!later(m)&&!isGrowth(m)&&!/potential/i.test(m.area||"")&&(!k||kindOf(m)===k));
+const laterL=()=>W().filter(later).sort((a,b)=>a.date.localeCompare(b.date));
+const team=()=>W().filter(m=>open(m)&&isTeam(m));
 const ord=(a,b)=>(late(b)-late(a))||((a.p==="P1"?0:1)-(b.p==="P1"?0:1))||String(a.date||"9999").localeCompare(String(b.date||"9999"))||String(a.title).localeCompare(String(b.title));
 const by=(arr,f)=>{const g=new Map();arr.forEach(x=>{const k=f(x)||"—";if(!g.has(k))g.set(k,[]);g.get(k).push(x)});return g};
 const stale=m=>open(m)&&m.updated&&(Date.now()-Date.parse(m.updated))>10*864e5;
 const chaseList=()=>team().filter(m=>m.sent!==false&&((m.date&&m.date<=T)||(!m.date&&m.updated&&(Date.now()-Date.parse(m.updated))>3*864e5)));
-const focusList=()=>M.filter(m=>open(m)&&m.focus&&m.focus<=T);
+const focusList=()=>W().filter(m=>open(m)&&m.focus&&m.focus<=T);
 const lastNote=m=>String(m.notes||"").split("\n")[0]||"";
 const phone=n=>String((CFG.phones||{})[n]||"").replace(/\D/g,"");
 
@@ -232,7 +237,7 @@ const BLOCKS=()=>{const base=(Array.isArray(CFG.blocks)&&CFG.blocks.length?CFG.b
   const extra=TEAM.filter(n=>!hid.has(n)&&!base.some(b=>b[0]===n)&&M.some(m=>open(m)&&m.with===n)).map(n=>[n,"person"]);
   const ex2=AREAS().filter(a=>!hid.has(a)&&!base.some(b=>b[0]===a)&&M.some(m=>open(m)&&m.area===a)).map(a=>[a,"biz"]);
   return base.concat(ex2,extra)};
-const inBlock=(b,m)=>b[1]==="biz"?m.area===b[0]:(m.with===b[0]||(!isTeam(m)&&String(m.contact||"").toLowerCase().includes(b[0].toLowerCase())));
+const inBlock=(b,m)=>isMoney(m)?false:b[1]==="biz"?m.area===b[0]:(m.with===b[0]||(!isTeam(m)&&String(m.contact||"").toLowerCase().includes(b[0].toLowerCase())));
 const quad=(b,x)=>{x=x.filter(m=>!later(m));const meL=b[1]==="biz"?x.filter(m=>!isTeam(m)):x.filter(m=>m.with!==b[0]),tmL=b[1]==="biz"?x.filter(isTeam):x.filter(m=>m.with===b[0]);
   const k=(l,t)=>l.filter(m=>kindOf(m)===t);return{mc:k(meL,"call"),me:k(meL,"effort"),tm:tmL}};
 let arr=false,dragN="",qq="";
@@ -274,9 +279,9 @@ function ftile(b){
 </div>`;
 }
 function vSum(){
-  const C=mine("call"),F=mine("effort"),Tm=team(),L=M.filter(m=>open(m)&&late(m));
-  const A=AREAS().filter(a=>M.some(m=>open(m)&&m.area===a));
-  M.filter(m=>open(m)&&m.area&&!A.includes(m.area)).forEach(m=>{if(!A.includes(m.area))A.push(m.area)});
+  const C=mine("call"),F=mine("effort"),Tm=team(),L=W().filter(m=>open(m)&&late(m));
+  const A=AREAS().filter(a=>W().some(m=>open(m)&&m.area===a));
+  W().filter(m=>open(m)&&m.area&&!A.includes(m.area)).forEach(m=>{if(!A.includes(m.area))A.push(m.area)});
   const LT=laterL();const src={call:C,effort:F,team:Tm,late:L,later:LT};const nm={call:"Calls on me",effort:"Effort on me",team:"With team",late:"Late",later:"Follow-ups later"};
   const cnt=(arr,a)=>arr.filter(m=>m.area===a).length;
   const isO=(a,c)=>sumO&&sumO.a===a&&sumO.c===c;
@@ -311,9 +316,10 @@ function vSum(){
 /* ---------- Messages ---------- */
 const DESK="https://claude.ai/artifact/DNsBNvAP2AoJuv6XSXtieR";
 const code=m=>m.no?(isTeam(m)?"T":"A")+m.no:"";
-let numbering=false,msgP="",msgOpen="";
+let numbering=false,cfgIn=false,msgP="",msgOpen="";
 async function ensureNos(){
-  if(numbering||!db)return;const need=M.filter(m=>m.status!=="done"&&!m.no);if(!need.length)return;numbering=true;
+  if(numbering||!db||!cfgIn)return;  /* cfgIn: never write config/main before it has loaded, or the seq write wipes it */
+  const need=M.filter(m=>m.status!=="done"&&!m.no);if(!need.length)return;numbering=true;
   let n=Math.max(CFG.seq||0,...M.map(m=>+m.no||0));
   try{for(const m of need.sort((a,b)=>String(a.updated||"").localeCompare(String(b.updated||"")))){n++;m.no=n;await db.collection("matters").doc(m.id).update({no:n})}
     await db.doc("config/main").set(Object.assign({},CFG,{seq:n}))}catch(e){fail(e)}
@@ -322,7 +328,7 @@ async function ensureNos(){
 const dueTag=m=>m.date?(late(m)?" · "+(-days(m.date))+" day"+(-days(m.date)>1?"s":"")+" late":m.date===T?" · due today":" · due "+fmtD(m.date)):"";
 const cl=m=>(code(m)?code(m)+" ":"")+m.title+(m.next&&m.next!==m.title&&!isTeam(m)?" → "+m.next:"");
 const updToday=m=>String(m.notes||"").startsWith(fmtD(T)+":");
-const doneToday=()=>M.filter(m=>m.status==="done"&&String(m.updated||"").slice(0,10)===T);
+const doneToday=()=>W().filter(m=>m.status==="done"&&String(m.updated||"").slice(0,10)===T);
 const top3=()=>{const f=focusList().filter(m=>!isTeam(m));return (f.length?f:mine().filter(m=>m.p==="P1").sort(ord)).slice(0,3)};
 const greet=()=>{const h=new Date().getHours();return h<12?"Good morning":h<17?"Good afternoon":"Good evening"};
 const dayLine=d=>parse(d).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});
@@ -351,7 +357,7 @@ function msgWrap(){
     if(c||u)lines.push(`${n} – ${c?c+" closed":""}${c&&u?", ":""}${u?u+" updated":""}`);if(due.length)silent.push(`${n} (${due.map(code).join(", ")})`)});
   if(lines.length||silent.length){L.push("","👥 *TEAM TODAY*",...lines);if(silent.length)L.push("No update: "+silent.join(", "))}
   const tmr=addD(T,1),ev=E.filter(e=>e.date===tmr).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
-  const tb=M.filter(m=>open(m)&&!isTeam(m)&&m.date===tmr);
+  const tb=W().filter(m=>open(m)&&!isTeam(m)&&m.date===tmr);
   if(ev.length||tb.length){L.push("","➡️ *TOMORROW FIRST*",...ev.slice(0,3).map(e=>(e.time?e.time+" ":"")+e.title),...tb.slice(0,3).map(cl))}
   L.push("","Desk: "+DESK);return L.join("\n");
 }
@@ -394,7 +400,7 @@ const inr=n=>Math.round(n).toLocaleString("en-IN");
 const amtOf=m=>{if(m.amt)return +m.amt;if(!/money|potential/i.test(m.area||""))return 0;const t=String(m.title||"");let x=t.match(/₹\s?([\d.]+)\s?(lakh|lac|l)\b/i);if(x)return Math.round(+x[1]*100000);x=t.match(/₹\s?([\d,]+)/);if(x)return +x[1].replace(/,/g,"");x=t.match(/\b(\d+(?:\.\d+)?)\s?k\b/i);return x?Math.round(+x[1]*1000):0};
 const isOut=m=>m.out!==undefined?!!m.out:/\b(pay|send|transfer)\b/i.test(m.title)&&!/recover/i.test(m.title);
 const lakh=n=>n>=100000?"₹"+(n/100000).toFixed(2).replace(/\.?0+$/,"")+" L":"₹"+(n>=1000?(Math.round(n/100)/10)+"K":n);
-const waitL=()=>M.filter(m=>open(m)&&!isTeam(m)&&m.wait);
+const waitL=()=>W().filter(m=>open(m)&&!isTeam(m)&&m.wait);
 function todayBuckets(){
   const me=mine().filter(m=>!m.wait&&!m.hold);
   const first=me.filter(m=>m.p==="P1"||late(m)).sort(ord);
@@ -426,7 +432,8 @@ function vToday(){
   const ev=E.filter(e=>e.date===T).sort((a,c)=>(a.time||"").localeCompare(c.time||""));
   const un=team().filter(m=>m.sent===false).length,rq=remQueue().reduce((n,[,x])=>n+x.length,0);
   const tmAll=team();
-  const F={all:onMe,call:onMe.filter(m=>kindOf(m)==="call"),effort:onMe.filter(m=>kindOf(m)!=="call"),wait:waiting,ahead};
+  /* pending: every task still open – any date, mine and the team's. The other lists are today's slice of it. */
+  const F={all:onMe,call:onMe.filter(m=>kindOf(m)==="call"),effort:onMe.filter(m=>kindOf(m)!=="call"),wait:waiting,ahead,pending:W().filter(open).sort(ord)};
   const shown=F[todayF]||onMe;
   const first=shown.filter(m=>late(m)||m.p==="P1"),then=shown.filter(m=>!(late(m)||m.p==="P1"));
   const dn=doneTodayN();
@@ -438,16 +445,16 @@ function vToday(){
     ${dn?`<span class="dn">${dn} done today</span>`:""}
     <div class="sub" style="flex-basis:100%">${sub||"A clear day."}</div></div>`;
 
-  const chips=[["all","Everything",onMe.length],["call","Calls",F.call.length],["effort","Effort",F.effort.length],
-    ["wait","Waiting",waiting.length],["ahead","Scheduled ahead",ahead.length]];
+  const chips=[["pending","All-time",F.pending.length],["all","All Today",onMe.length],["call","Calls",F.call.length],["effort","Effort",F.effort.length],
+    ["wait","Waiting",waiting.length],["ahead","Upcoming",ahead.length]];
   const bar=`<div class="hcs">${chips.map(([k,l,n])=>`<button class="hc ${todayF===k?"on":""}" data-tf="${k}" aria-pressed="${todayF===k}">${l} <small>${n}</small></button>`).join("")}</div>`;
 
-  const lbl={all:"on you",call:"calls on you",effort:"effort on you",wait:"waiting on someone else",ahead:"scheduled for later"}[todayF];
-  const rowo=m=>miniRow(m,{area:1,kind:todayF==="all"||todayF==="wait",note:todayF==="wait"});
+  const lbl={all:"on you",call:"calls on you",effort:"effort on you",wait:"waiting on someone else",ahead:"scheduled for later",pending:"still open"}[todayF];
+  const rowo=m=>miniRow(m,{area:1,kind:todayF==="all"||todayF==="wait",note:todayF==="wait",who:todayF==="pending"&&isTeam(m)});
   const body=!shown.length
     ?`<div class="empty">Nothing ${esc(lbl)} right now.</div>`
     :`${first.length?`<div class="tsec hot"><div class="tsh"><span>Do first</span><i>${first.length}</i></div>${first.map(rowo).join("")}</div>`:""}
-      ${then.length?`<div class="tsec"><div class="tsh"><span>${first.length?"Then":"On you"}${todayF==="ahead"?" – by date":""}</span><i>${then.length}</i></div>${then.map(rowo).join("")}</div>`:""}`;
+      ${then.length?`<div class="tsec"><div class="tsh"><span>${first.length?"Then":todayF==="pending"?"Pending":"On you"}${todayF==="ahead"?" – by date":""}</span><i>${then.length}</i></div>${then.map(rowo).join("")}</div>`:""}`;
 
   const ah=askHold&&M.find(x=>x.id===askHold&&open(x)&&!x.hold);
   const ahb=ah?`<div class="askh"><span>Sent – now waiting on a reply for <b>${esc(ah.title)}</b>?</span><span class="bar" style="margin:0"><button class="btn sm" data-holdq="${esc(ah.id)}|2">Hold 2 days</button><button class="btn ghost sm" data-hold="${esc(ah.id)}">Other…</button><button class="btn ghost sm" data-holdno="1">No</button></span></div>`:"";
@@ -455,9 +462,9 @@ function vToday(){
   const rps=RP.length?`<div class="tsec rpc"><div class="tsh"><span>Replies to check</span><span class="rph"><i>${RP.length}</i>${RP.length>1?`<button class="btn ${clrAsk?"bad":"ghost"} sm" data-rpall="1">${clrAsk?"Clear all "+RP.length+"?":"Clear all"}</button>`:""}</span></div>${RP.map(r=>{const ms=(r.codes||[]).map(byBcode).filter(Boolean),op=rpOpen===r.id;return `<div class="rpi"><div><b>${esc(r.name||r.phone)}</b> <small class="hint">${esc(fmtD((r.at||"").slice(0,10)||T))}</small></div><div class="rpx">“${esc(r.text||(r.media||[]).join(", ")||"(no text)")}”</div>${r.replied?`<div class="rpy">You replied: “${esc(r.replied)}”</div>`:""}<div class="bar" style="margin:6px 0 0">${ms.map(m=>open(m)?`<button class="btn sm" data-rpd="${esc(r.id)}|${esc(m.id)}">✓ ${esc(m.title.slice(0,34))}</button>`:`<span class="ch2">done: ${esc(m.title.slice(0,24))}</span>`).join("")}${r.phone?`<button class="btn ghost sm" data-rpr="${esc(r.id)}" aria-expanded="${op}">${op?"Cancel":"Reply"}</button>`:""}<button class="btn ghost sm" data-rpx="${esc(r.id)}">Clear</button></div>${op?`<div class="rpw"><textarea data-rpt="${esc(r.id)}" rows="2" placeholder="Reply to ${esc(r.name||r.phone)}…" aria-label="Reply to ${esc(r.name||r.phone)}">${esc(rpDraft[r.id]||"")}</textarea><div class="bar" style="margin:6px 0 0"><button class="btn sm" data-rps="${esc(r.id)}">Send</button></div></div>`:""}</div>`}).join("")}</div>`:"";
 
   const sun=parse(T).getDay()===0;
-  const wk=addD(T,-6),doneW=M.filter(m=>m.status==="done"&&m.updated&&m.updated.slice(0,10)>=wk).length,stl=M.filter(stale).length;
+  const wk=addD(T,-6),doneW=W().filter(m=>m.status==="done"&&m.updated&&m.updated.slice(0,10)>=wk).length,stl=W().filter(stale).length;
   const review=`<details class="tsec rv" ${sun?"open":""}><summary><b>Weekly review</b> <span class="hint">${sun?"– it's Sunday, 20 minutes":"– do it on Sunday"}</span></summary>
-   <div class="stats4" style="margin:10px 0"><div><b>${doneW}</b><span>done this week</span></div><div><b style="color:var(--bad)">${M.filter(late).length}</b><span>late</span></div><div><b style="color:var(--warn)">${stl}</b><span>no update 10+ days</span></div><div><b>${un}</b><span>not sent</span></div></div>
+   <div class="stats4" style="margin:10px 0"><div><b>${doneW}</b><span>done this week</span></div><div><b style="color:var(--bad)">${W().filter(late).length}</b><span>late</span></div><div><b style="color:var(--warn)">${stl}</b><span>no update 10+ days</span></div><div><b>${un}</b><span>not sent</span></div></div>
    <ol class="steps"><li>Empty your head into the + button – everything not yet written down.</li><li>Go through late tasks: new date, hand over, or delete.</li><li>Open People: send what's unsent, remind who's quiet.</li><li>Check Money: chase the two biggest recoveries.</li><li>Look at next week in Calendar.</li></ol>
    <button class="btn ghost sm" data-tab="all">See all tasks, late and stale</button></details>`;
   const my=String(CFG.myph||"").replace(/\D/g,"");
@@ -533,16 +540,23 @@ function remPanel(){
      ${esc3.length&&p?`<a class="ib call" href="tel:+${p}" aria-label="Call ${esc(n)}">${IC.call}</a>`:""}${w.href?`<a class="btn wa sm" href="${esc(w.href)}" data-remindd="${esc(n)}">Remind ${x.length}</a>`:`<button class="btn ghost sm" data-remcopy="${esc(n)}">Copy</button>`}<button class="btn ghost sm" data-remskip="${esc(n)}" title="Not today">Skip</button></div>`}).join("")}</div>`;
 }
 const toSend=()=>{const un=team().filter(m=>m.sent===false).length;const rq=remQueue();const ri=rq.reduce((s,[,x])=>s+x.length,0);return {un,ri,rp:rq.length,total:un+ri}};
-const doneTodayN=()=>M.filter(m=>m.status==="done"&&String(m.updated||"").slice(0,10)===T).length;
+const doneTodayN=()=>W().filter(m=>m.status==="done"&&String(m.updated||"").slice(0,10)===T).length;
+let glO="";  /* which Glance number is open – its tasks are listed right under the tiles */
 function vGlance(){
   const b=todayBuckets(),ts=toSend(),q=remQueue(),dn=doneTodayN();
   const ev=E.filter(e=>e.date>=T&&e.date<=addD(T,6)).sort((a,c)=>(a.date+(a.time||"")).localeCompare(c.date+(c.time||"")));
   const b3=big3(),tp=P.filter(p=>p.date===T&&p.status!=="Posted"),un=team().filter(m=>m.sent===false);
   const byUn=[...by(un,m=>m.with)];
-  const ndAll=M.filter(m=>open(m)&&!m.date&&!isGrowth(m)&&!isPipe(m)&&!m.recur),ndTxt=ndAll.filter(m=>textDate(m));
+  const ndAll=W().filter(m=>open(m)&&!m.date&&!isGrowth(m)&&!isPipe(m)&&!m.recur),ndTxt=ndAll.filter(m=>textDate(m));
   const nd=ndAll.filter(m=>!textDate(m)).sort((a,c)=>(a.p==="P1"?0:1)-(c.p==="P1"?0:1)||(isTeam(a)?1:0)-(isTeam(c)?1:0));
+  /* Tapping a number shows those tasks here – Today is one tap away, it is not where a number leads. */
+  const GL={first:["Do first",b.first,{area:1,kind:1}],wait:["Waiting on someone else",b.wait,{area:1,note:1}],
+   send:["To send",[...un,...q.flatMap(([,x])=>x)],{who:1,area:1}],done:["Done today",doneToday(),{area:1}]};
+  const g=GL[glO];
+  const glList=g?`<div class="tsec"><div class="tsh"><span>${g[0]}</span><i>${g[1].length}</i></div>${g[1].length?g[1].map(m=>miniRow(m,g[2])).join(""):'<div class="hint" style="margin:6px 2px">Nothing here.</div>'}${glO==="send"?`<button class="lat" data-tab="people">Open People to send ›</button>`:""}</div>`:"";
   return `<div class="gl"><div class="glh"><b>${esc(parse(T).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"short"}))}</b><button class="btn sm" data-tab="today">Open Today</button></div>
-  <div class="gls"><button data-tab="today"><b class="r">${b.first.length}</b><span>do first</span></button><button data-tab="today"><b>${b.wait.length}</b><span>waiting on</span></button><button data-tab="people"><b class="t">${ts.total}</b><span>to send<br><small>${ts.un} new · ${ts.ri} reminders</small></span></button><button data-tab="today"><b class="g">${dn}</b><span>done today</span></button></div>
+  <div class="gls">${[["first","do first",b.first.length,"r"],["wait","waiting on",b.wait.length,""],["send","to send",ts.total,"t"],["done","done today",dn,"g"]].map(([k,l,n,c])=>`<button data-gl="${k}" aria-pressed="${glO===k}"><b class="${c}">${n}</b><span>${l}${k==="send"?`<br><small>${ts.un} new · ${ts.ri} reminders</small>`:""}</span></button>`).join("")}</div>
+  ${glList}
   ${b3.length?`<button class="glr" data-tab="pipe"><span class="cd2 w">Big 3</span><span>${b3.filter(x=>x.done).length}/${b3.length} done · ${esc((b3.find(x=>!x.done)||{t:"all done"}).t)}</span></button>`:""}
   ${tp.map(p=>`<button class="glr" data-post="${esc(p.id)}"><span class="cd2 w">post</span><span>${esc(p.brand)} ${esc(p.channel)} – ${esc(p.title||p.pillar)}</span></button>`).join("")}
   ${byUn.length||q.length?`<div class="glt">To send</div>`:""}
@@ -770,9 +784,21 @@ function parseQuick(raw){
 function qPreview(v){if(!v)return "“Name: …” gives it to that person · “ask Name …” waits on them · “by Fri”, “₹20,000”, “urgent” are understood.";
   const tm=TEAM.includes(v.with);
   return "→ "+(tm?"Task for "+v.with+" (not sent yet)":v.wait?"Waiting on "+v.wait+" – check "+fmtD(v.date):"Me · "+(v.kind==="call"?"Call":"Effort"))+" · "+v.area+(v.date&&!v.wait?" · "+fmtW(v.date):"")+(v.amt?" · ₹"+inr(v.amt):"")+(v.p==="P1"?" · P1":"")}
+/* The one place a task is created. A task for a team member goes through the server: it gets its code
+   (T95) there and goes straight out on the WhatsApp business number. Without the bot, or if that call
+   fails, it is written here as before and waits in People. Returns the server's report, "" if written here.
+   ponytail: a reply lost after the server already wrote the task would leave two copies – add an idempotency key if it ever happens. */
+async function newTask(v){
+  if(TEAM.includes(v.with)&&window.deskBot&&window.deskBot.assign){
+    const r=await window.deskBot.assign({title:v.title,next:v.next,who:v.with,kind:v.kind,area:v.area,date:v.date,priority:v.p,contact:v.contact,amt:v.amt}).catch(()=>null);
+    if(r&&r.ok)return (r.lines||[]).join(" · ").replace(/\*/g,"")||("Added for "+v.with+".");
+  }
+  await db.collection("matters").add(v);
+  return "";
+}
 async function qAdd(){const el=$("#qq2");if(!el)return;const v=parseQuick(el.value);if(!v||!v.title)return;if(!db){toast("Saving needs you signed in to claude.ai.");return}
   v.status="open";v.recur="";v.notes=fmtD(T)+": added";v.updated=new Date().toISOString();
-  try{await db.collection("matters").add(v);el.value="";close();toast(TEAM.includes(v.with)?"Added for "+v.with+" – send it from People.":v.wait?"Waiting on "+v.wait+".":"Added.")}catch(e){fail(e)}}
+  try{const msg=await newTask(v);el.value="";close();toast(msg||(TEAM.includes(v.with)?"Added for "+v.with+" – send it from People.":v.wait?"Waiting on "+v.wait+".":"Added."))}catch(e){fail(e)}}
 function vBlocks(){
   if(blk)return vBlock(BLOCKS().find(b=>b[0]===blk)||[blk,AREAS().includes(blk)?"biz":"person"]);
   return `${arr||!(srchOn||qq)?"":`<div class="srch"><input id="gs" type="search" value="${esc(qq)}" placeholder="Search blocks, people, tasks, reminders…" aria-label="Search" autocomplete="off"></div>`}<div id="sres">${qq&&!arr?searchResults():homeBody()}</div>`;
@@ -785,7 +811,7 @@ function searchResults(){
   TEAM.forEach(n=>names.set(n.toLowerCase(),n));
   M.forEach(m=>{const c=String(m.contact||"").trim();if(c&&c.length<40&&!AREAS().includes(c))names.set(c.toLowerCase(),c)});
   const ppl=[...names.values()].filter(n=>hit(n)&&!B.some(b=>b[0].toLowerCase()===n.toLowerCase())).slice(0,12);
-  const tk=M.filter(m=>hit([code(m),m.title,m.next,m.contact,m.with,m.area,m.notes].join(" ")));
+  const tk=W().filter(m=>hit([code(m),m.title,m.next,m.contact,m.with,m.area,m.notes].join(" ")));
   const to=tk.filter(m=>m.status!=="done"),td=tk.filter(m=>m.status==="done");
   const ev=E.filter(e=>hit([e.title,e.where,e.notes,e.area,e.type].join(" "))).sort((a,b)=>b.date.localeCompare(a.date));
   const cnt=(n,w)=>n+" "+w+(n===1?"":"s");
@@ -962,11 +988,11 @@ async function quickAdd(f){
   else if(w==="disc"){v.with="Ankit";v.kind="call";v.sent=true}
   else{v.with="Ankit";v.kind=w==="me-call"?"call":"effort";v.sent=true}
   if(!db){toast("Saving needs you signed in to claude.ai.");return}
-  try{await db.collection("matters").add(v);close();toast(v.with==="Ankit"?"Added.":"Added for "+v.with+" – Send it from their block.")}catch(e){fail(e)}
+  try{const msg=await newTask(v);close();toast(msg||(v.with==="Ankit"?"Added.":"Added for "+v.with+" – Send it from their block."))}catch(e){fail(e)}
 }
 let meK="call";
 function vMe(){
-  const all=M.filter(m=>open(m)&&!isTeam(m)&&!isGrowth(m)&&!isPipe(m));
+  const all=W().filter(m=>open(m)&&!isTeam(m)&&!isGrowth(m)&&!isPipe(m));
   const held=all.filter(m=>m.hold||m.wait),act=all.filter(m=>!m.hold&&!m.wait);
   const c=act.filter(m=>(m.kind||"effort")==="call"),f=act.filter(m=>(m.kind||"effort")!=="call");
   const lists={call:c,effort:f,hold:held};
@@ -975,7 +1001,7 @@ function vMe(){
   const now=x.filter(m=>meK==="hold"||!m.date||m.date<=T).sort(meK==="hold"?(a,b)=>String(a.hold||a.date||"9").localeCompare(String(b.hold||b.date||"9")):ord);
   const later=meK==="hold"?[]:x.filter(m=>m.date&&m.date>T).sort((a,b)=>a.date.localeCompare(b.date));
   const lt=now.filter(late).length;
-  const hint={call:"A call or a message moves these. Tap H if you're now waiting on someone.",effort:"Your own work – review, draft, decide.",hold:"Not in your hands right now. Tap A when it's back with you."}[meK];
+  const hint={call:"",effort:"Your own work – review, draft, decide.",hold:"Not in your hands right now. Tap A when it's back with you."}[meK];
   return `<div class="mek">${tabsH}</div>
    <p class="hint" style="margin:2px 2px 10px">${hint}${lt?` <b style="color:var(--bad)">${lt} late.</b>`:""}</p>
    ${now.length?`<div class="tsec">${meK==="hold"?"":`<div class="tsh"><span>Now</span><i>${now.length}</i></div>`}${now.map(m=>miniRow(m,{area:1})).join("")}</div>`:`<div class="empty">${{call:"No calls on you.",effort:"No effort tasks on you.",hold:"Nothing on hold."}[meK]}</div>`}
@@ -999,10 +1025,11 @@ function vTeam(){
 function vCal(){
   if(!calM)calM=T.slice(0,7);if(!calD)calD=T;
   const first=parse(calM+"-01");const start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
-  const evOn=d=>E.filter(e=>e.date===d).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
+  const show=k=>calF==="all"||calF===k;
+  const evOn=d=>show("meet")?E.filter(e=>e.date===d).sort((a,b)=>(a.time||"").localeCompare(b.time||"")):[];
   const dueOn=d=>M.filter(m=>open(m)&&m.date===d);
-  const tkOn=d=>dueOn(d).filter(m=>!isMoneyArea(m.area));
-  const moOn=d=>dueOn(d).filter(m=>isMoneyArea(m.area));
+  const tkOn=d=>show("task")?dueOn(d).filter(m=>!isMoneyArea(m.area)):[];
+  const moOn=d=>show("money")?dueOn(d).filter(m=>isMoneyArea(m.area)):[];
   const ecls=e=>/hear|court|case/i.test(e.type+" "+e.title)?"hr":/visit|session|meet/i.test(e.type+" "+e.title)?"vi":"";
   let cells="";for(let i=0;i<42;i++){const x=new Date(start);x.setDate(start.getDate()+i);const d=iso(x);
     if(i>=35&&d.slice(0,7)!==calM)break;
@@ -1010,14 +1037,12 @@ function vCal(){
     cells+=`<button class="cd ${x.getDay()===0?"su":""} ${d.slice(0,7)!==calM?"out":""} ${d===T?"today":""} ${d===calD?"pick":""}" data-cald="${d}" aria-label="${esc(fmtW(d))}: ${tk.length} tasks, ${ev.length} reminders, ${mo.length} money"><span class="n">${x.getDate()}</span>${items.slice(0,3).join("")}${items.length>3?`<span class="cmore">+${items.length-3}</span>`:""}</button>`}
   const mName=first.toLocaleDateString("en-IN",{month:"long",year:"numeric"});
   const dev=evOn(calD),dtk=tkOn(calD).sort(ord),dmo=mSrt(moOn(calD));
-  const dl=calD<=T?M.filter(m=>open(m)&&late(m)&&m.date<calD).sort(ord):[];
+  const dl=calD<=T?M.filter(m=>open(m)&&late(m)&&m.date<calD&&show(isMoneyArea(m.area)?"money":"task")).sort(ord):[];
   const day=`<div class="panel dayp" id="dayp"><div class="phd"><div><h3>${esc(fmtW(calD))}</h3><small>${esc(rel(calD))}</small></div>
     <div class="bar" style="margin:0"><button class="btn ghost sm" data-addmode="task">+ Task</button><button class="btn ghost sm" data-addmode="rem">+ Reminder</button><button class="btn ghost sm" data-addmode="money">+ Money</button></div></div>
-   ${dtk.length?`<div class="grp" style="margin-top:4px"><span>Tasks · ${dtk.length}</span></div><div class="dxl" style="max-height:none">${dtk.map(m=>miniRow(m,{who:isTeam(m),area:1})).join("")}</div>`:'<div class="grp" style="margin-top:4px"><span>Tasks · 0</span></div><div class="hint" style="margin:0 2px 6px">No task due.</div>'}
-   <div class="grp" style="margin-top:10px"><span>Reminders · ${dev.length}</span></div>
-   ${dev.length?`<div class="agenda">${dev.map(evRow).join("")}</div>`:'<div class="hint" style="margin:0 2px 6px">Nothing scheduled.</div>'}
-   <div class="grp" style="margin-top:10px"><span>Money · ${dmo.length}${dmo.length?" · "+lakh(mSum(dmo)):""}</span></div>
-   ${dmo.length?`<div class="dxl" style="max-height:none">${dmo.map(m=>miniRow(m,{lead:1})).join("")}</div>`:'<div class="hint" style="margin:0 2px 6px">Nothing to collect or pay.</div>'}
+   ${show("task")?dtk.length?`<div class="grp" style="margin-top:4px"><span>Tasks · ${dtk.length}</span></div><div class="dxl" style="max-height:none">${dtk.map(m=>miniRow(m,{who:isTeam(m),area:1})).join("")}</div>`:'<div class="grp" style="margin-top:4px"><span>Tasks · 0</span></div><div class="hint" style="margin:0 2px 6px">No task due.</div>':""}
+   ${show("meet")?`<div class="grp" style="margin-top:10px"><span>Reminders · ${dev.length}</span></div>`+(dev.length?`<div class="agenda">${dev.map(evRow).join("")}</div>`:'<div class="hint" style="margin:0 2px 6px">Nothing scheduled.</div>'):""}
+   ${show("money")?`<div class="grp" style="margin-top:10px"><span>Money · ${dmo.length}${dmo.length?" · "+lakh(mSum(dmo)):""}</span></div>`+(dmo.length?`<div class="dxl" style="max-height:none">${dmo.map(m=>miniRow(m,{lead:1})).join("")}</div>`:'<div class="hint" style="margin:0 2px 6px">Nothing to collect or pay.</div>'):""}
    ${dl.length?`<details class="more" style="margin-top:10px"><summary>Also overdue · ${dl.length}</summary><div class="dxl" style="max-height:none;margin-top:6px">${dl.map(m=>miniRow(m,{area:1})).join("")}</div></details>`:""}</div>`;
   const wk=[];for(let k=0;k<7;k++){const d=addD(T,k);const ev=evOn(d),tk=tkOn(d),mo=moOn(d);
     const line=[...tk.slice(0,2).map(m=>m.title),...ev.map(e=>(e.time?e.time+" ":"")+e.title),...mo.slice(0,2).map(m=>m.title)];
@@ -1025,19 +1050,19 @@ function vCal(){
   const wE=E.filter(e=>e.date>=T&&e.date<=addD(T,6)).length,wT=M.filter(m=>open(m)&&m.date&&m.date>=T&&m.date<=addD(T,6));
   const wTk=wT.filter(m=>!isMoneyArea(m.area)),wMo=wT.filter(m=>isMoneyArea(m.area));
   const past=E.filter(e=>e.date<T).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,15);
-  return `<div class="cal"><div class="calh"><button data-calm="-1" aria-label="Previous month">‹</button><b>${esc(mName)}</b><button data-calm="1" aria-label="Next month">›</button><span class="sp"></span><button data-calm="t" style="padding:0 10px;font-size:14px">Today</button><button data-addmode="rem" aria-label="Add reminder">+</button></div>
+  return `<div class="cal"><div class="calh"><button data-calm="-1" aria-label="Previous month">‹</button><b>${esc(mName)}</b><button data-calm="1" aria-label="Next month">›</button><span class="sp"></span><button data-calm="t" style="padding:0 10px;font-size:14px">Today</button>${[["task","Tasks"],["money","Money"],["meet","Meetings"]].map(([k,l])=>`<button class="calf" data-calf="${k}" aria-pressed="${calF===k}">${l}</button>`).join("")}<button data-addmode="rem" aria-label="Add reminder">+</button></div>
    <div class="cg">${["M","T","W","T","F","S","S"].map((w,i)=>`<div class="wd ${i===6?"su":""}">${w}</div>`).join("")}${cells}</div>
-   <p class="hint" style="margin:8px 2px 0">Tasks, reminders and money, by the day they are due. Tap a day for the three lists below.</p></div>
+   <p class="hint" style="margin:8px 2px 0">${calF==="all"?"Tasks, reminders and money, by the day they are due. Tap a day for the three lists below.":`Showing ${calF==="task"?"tasks":calF==="money"?"money":"meetings and reminders"} only – tap that button again for everything.`}</p></div>
   <div class="cols" style="align-items:start">${day}
    <div class="panel"><div class="phd"><div><h3>Next 7 days</h3><small>${wTk.length} task${wTk.length===1?"":"s"} · ${wE} reminder${wE===1?"":"s"}${wMo.length?" · "+lakh(mSum(wMo))+" money":""}</small></div></div><div class="wk">${wk.join("")}</div></div></div>
   ${past.length?`<details class="more"><summary>Past entries</summary><div class="agenda" style="margin-top:8px">${past.map(evRow).join("")}</div></details>`:""}`;
 }
 function vAll(){
   const q=allF.q.toLowerCase();
-  const x=M.filter(m=>(allF.st==="late"?late(m):allF.st==="stale"?stale(m):allF.st==="all"?true:m.status===allF.st)&&(!allF.a||m.area===allF.a)&&(!q||[m.title,m.next,m.contact,m.with,m.notes].join(" ").toLowerCase().includes(q)));
-  const wk=addD(T,-6),doneW=M.filter(m=>m.status==="done"&&m.updated&&m.updated.slice(0,10)>=wk).length,st=M.filter(stale).length;
+  const x=M.filter(m=>(!isMoney(m)||/^money$/i.test(allF.a||""))&&(allF.st==="late"?late(m):allF.st==="stale"?stale(m):allF.st==="all"?true:m.status===allF.st)&&(!allF.a||m.area===allF.a)&&(!q||[m.title,m.next,m.contact,m.with,m.notes].join(" ").toLowerCase().includes(q)));
+  const wk=addD(T,-6),doneW=W().filter(m=>m.status==="done"&&m.updated&&m.updated.slice(0,10)>=wk).length,st=W().filter(stale).length;
   const review=`<details class="panel more" ${allF.st==="stale"?"open":""}><summary>Weekly review – 20 minutes on Sunday</summary>
-   <div class="stats4" style="margin-top:10px"><div><b>${doneW}</b><span>done this week</span></div><div><b style="color:var(--bad)">${M.filter(late).length}</b><span>late</span></div><div><b style="color:var(--warn)">${st}</b><span>no update 10+ days</span></div><div><b>${team().length}</b><span>with team</span></div></div>
+   <div class="stats4" style="margin-top:10px"><div><b>${doneW}</b><span>done this week</span></div><div><b style="color:var(--bad)">${W().filter(late).length}</b><span>late</span></div><div><b style="color:var(--warn)">${st}</b><span>no update 10+ days</span></div><div><b>${team().length}</b><span>with team</span></div></div>
    <ol class="steps"><li>Empty your head into the box on My tasks – everything not yet written down.</li><li>Go through <button class="btn ghost sm" data-st="late">Late</button> – give each a new date, or drop it.</li><li>Go through <button class="btn ghost sm" data-st="stale">Stale</button> – for each: do it, hand it over, put on hold, or delete.</li><li>Open Team tasks – Ask status from each person with work pending.</li><li>Check next week on the Calendar and set Monday's top 3.</li></ol></details>`;
   return review+`<div class="bar"><input id="q" type="search" placeholder="Search task, person, note…" value="${esc(allF.q)}" style="max-width:320px">
    <select id="fa" style="max-width:210px"><option value="">All areas</option>${AREAS().map(a=>`<option ${a===allF.a?"selected":""}>${esc(a)}</option>`).join("")}</select>
@@ -1105,13 +1130,14 @@ function vSetup(){
 
   <section class="panel stpc">
     <div class="phd"><div><h3>This desk</h3><small>what is in it right now</small></div></div>
-    <div class="stats4"><div><b>${M.filter(open).length}</b><span>open tasks</span></div><div><b style="color:var(--bad)">${M.filter(late).length}</b><span>late</span></div>
+    <div class="stats4"><div><b>${W().filter(open).length}</b><span>open tasks</span></div><div><b style="color:var(--bad)">${W().filter(late).length}</b><span>late</span></div>
      <div><b>${E.length}</b><span>calendar entries</span></div><div><b>${M.filter(m=>m.status==="done").length}</b><span>done, all time</span></div></div>
     <div class="bar" style="margin-top:10px"><button class="btn ghost sm" data-tab="all">All tasks</button><button class="btn ghost sm" data-arr="1">Edit Board blocks</button></div>
   </section>
   </div>`;
 }
 function render(){
+  ensureNos();  /* every open task carries its code (T95 / A12), whichever screen it was added from */
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
   {const tb=todayBuckets();$('[data-tab=today]').innerHTML="Today"+(tb.first.length+tb.wait.length?`<span class="n hot">${tb.first.length+tb.wait.length}</span>`:"");
    const ts=toSend();$('[data-tab=people]').innerHTML="People"+(ts.total?`<span class="n tm">${ts.total}</span>`:"");
@@ -1211,7 +1237,7 @@ function renderReview(){
 }
 async function addAll(){
   if(!db){toast("Saving needs you signed in to claude.ai.");return}
-  const sel=props.filter(p=>p.on);let n=0,tm=0;const now=new Date().toISOString();
+  const sel=props.filter(p=>p.on);let n=0,tm=0,out=0;const now=new Date().toISOString();
   for(const p of sel){
     try{
       if(p.k==="event"){if(!p.date){toast("“"+p.title+"” needs a date.");continue}
@@ -1220,11 +1246,11 @@ async function addAll(){
         const u={next:p.next||m.next,kind:p.k,with:p.who,updated:now,notes:fmtD(T)+": "+p.title+(m.notes?"\n"+m.notes:"")};
         if(p.date)u.date=p.date;if(p.p==="P1")u.p="P1";if(TEAM.includes(p.who)&&p.who!==m.with)u.sent=false;
         await db.collection("matters").doc(m.id).update(u)}
-      else await db.collection("matters").add({title:p.title,next:p.next,area:p.area,with:p.who,kind:p.k,sent:!TEAM.includes(p.who),contact:p.contact,date:p.date,p:p.p,recur:"",status:"open",notes:fmtD(T)+": added",updated:now});
+      else{const msg=await newTask({title:p.title,next:p.next,area:p.area,with:p.who,kind:p.k,sent:!TEAM.includes(p.who),contact:p.contact,date:p.date,p:p.p,recur:"",status:"open",notes:fmtD(T)+": added",updated:now});if(msg)out++}
       n++;if(TEAM.includes(p.who))tm++;
     }catch(e){fail(e);break}
   }
-  if(n){props=[];close();toast(n+" added"+(tm?" · "+tm+" for the team – tap Send in their block":"")+".");render()}
+  if(n){props=[];close();toast(n+" added"+(out?" · "+out+" sent on WhatsApp":tm?" · "+tm+" for the team – tap Send in their block":"")+".");render()}
 }
 
 /* notifications – the bell in the header */
@@ -1567,6 +1593,7 @@ document.addEventListener("click",ev=>{
   if(d.tmp!==undefined)return; /* a team row toggles itself; the toggle listener records it */
   if(d.ccall){d.ccall==="shrink"?shrinkAll():expandAll();render();return}
   if(d.tf){todayF=d.tf;render();return}
+  if(d.gl){glO=glO===d.gl?"":d.gl;render();return}
   if(b.id==="st_saveown"){const g=i=>{let v=$("#"+i).value.replace(/D/g,"");if(v.length===10)v="91"+v;return v};
     cfgSave({myph:g("st_my")||null,bot:g("st_bot")||null});return}
   if(b.id==="st_savenums"){const ph={};document.querySelectorAll("[data-ph]").forEach(i=>{let v=i.value.replace(/D/g,"");if(v.length===10)v="91"+v;if(v)ph[i.dataset.ph]=v});cfgSave({phones:ph});return}
@@ -1602,6 +1629,7 @@ document.addEventListener("click",ev=>{
   if(d.so!==undefined){if(!d.so)sumO=null;else{const [a,c]=d.so.split("|");sumO=sumO&&sumO.a===a&&sumO.c===c?null:{a,c}}render();if(sumO){const x=$("#dxp");if(x)x.scrollIntoView({behavior:"smooth",block:"nearest"})}return}
   if(d.sumall){sumAll=!sumAll;render();return}
   if(d.bcol){sumF.c=d.bcol;render();return}
+  if(d.calf){calF=calF===d.calf?"all":d.calf;render();return}
   if(d.calm){if(d.calm==="t"){calM=T.slice(0,7);calD=T}else{const x=parse(calM+"-01");x.setMonth(x.getMonth()+(+d.calm));calM=iso(x).slice(0,7)}render();return}
   if(d.cald){calD=d.cald;if(calD.slice(0,7)!==calM)calM=calD.slice(0,7);render();const p=$("#dayp");if(p&&innerWidth<900)p.scrollIntoView({behavior:"smooth",block:"start"});return}
   if(d.blk!==undefined){if(!d.blk)shrinkAll();blk=d.blk;if(tab!=="blocks")tab="blocks";render();scrollTo(0,0);return}
@@ -1705,7 +1733,7 @@ const busyInput=()=>{const a=document.activeElement;return a&&((a.dataset&&a.dat
     const fresh=AL.filter(a=>!a.read&&!had.has(a.id));if(alInit&&fresh.length&&!(!sheet.hidden&&sheet.dataset.k==="alerts"))toast("🔔 "+fresh[0].title+(fresh.length>1?" (+"+(fresh.length-1)+" more)":""));alInit=true;
     bellBadge();if(!sheet.hidden&&sheet.dataset.k==="alerts")alertsSheet()},()=>{});
   db.collection("events").onSnapshot(s=>{E=docs(s).map(e=>Object.assign(e,{area:e.area?normArea(e.area,e.title):""}));if(!busyInput())render()},()=>{});
-  db.doc("config/main").onSnapshot(s=>{CFG=s.exists?s.data():{};(CFG.people||[]).forEach(n=>{if(n&&!TEAM.includes(n))TEAM.push(n)});if(!busyInput())render()},()=>{});
+  db.doc("config/main").onSnapshot(s=>{CFG=s.exists?s.data():{};cfgIn=true;(CFG.people||[]).forEach(n=>{if(n&&!TEAM.includes(n))TEAM.push(n)});if(!busyInput())render()},()=>{});
 })();
 (async()=>{try{sample=await claude.use("sample")}catch(e){sample=null}
   if(sample)render();

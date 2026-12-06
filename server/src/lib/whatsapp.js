@@ -101,8 +101,10 @@ export async function sendTasks({ phone, name, text, taskCodes = [], kind = "oth
   if (!waReady()) throw Object.assign(new Error("WhatsApp is not configured on the server"), { code: "not_configured" });
   if (!phone) throw Object.assign(new Error("No phone number"), { code: "no_phone" });
   const row = await Outbox.create({ phone, name, text, taskCodes, kind, buttons });
-  // Several tasks in one message: All Done / Partially Done / Not Done under it
-  if (!buttons.length && taskCodes.length > 1 && cfg.assistant.buttons) row.buttons = bulkButtons(String(row._id));
+  // Every message about tasks carries its buttons - a reminder or a follow-up as much as a new task.
+  // One task: Done / Working / Remark. Several in one message: All Done / Partially Done / Not Done.
+  if (!buttons.length && taskCodes.length && cfg.assistant.buttons)
+    row.buttons = taskCodes.length > 1 ? bulkButtons(String(row._id)) : taskButtons(taskCodes[0]);
   try {
     if (await windowOpen(phone)) {
       row.messageId = await sendBody(phone, text, row.buttons);

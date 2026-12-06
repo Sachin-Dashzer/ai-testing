@@ -226,6 +226,9 @@ test("schedule: reminders follow Desk's cadence and are recorded like Desk's Rem
   await store.update("matters", t.id, { notes: "earlier: sent", updated: D.addD(T, -3) + "T10:00:00.000Z" });
   const done = await sendReminders();
   assert.deepEqual(done, ["Praveen (1)"]);
+  // a reminder carries Done / Working / Remark, exactly like the message that first gave him the task
+  assert.equal(lastTo(PRAVEEN).type, "interactive", "the reminder went out as plain text, with nothing to tap");
+  assert.deepEqual(lastTo(PRAVEEN).interactive.action.buttons.map((b) => b.reply.id), [`st:T${t.no}:done`, `st:T${t.no}:working`, `st:T${t.no}:remark`]);
   assert.match(textOf(lastTo(PRAVEEN)), /Just wanted to check how this is going:\n\n1\. File the Q2 TDS return – was due .* \[T\d+\]/);
   const m = (await D.allTasks()).find((x) => x.id === t.id);
   assert.equal(m.rem, 1);
@@ -246,6 +249,20 @@ test("connectors and MCP reach the same brain", async () => {
   assert.ok(tasks.every((x) => x.who === "Sachin") && tasks.length >= 1);
   const said = await conn.assistant({ text: "help" });
   assert.match(said.reply, /Ankit's desk assistant/);
+});
+
+// What Desk's own screens now use: the Add form posts here, so a task handed to someone
+// carries its code and leaves on WhatsApp without a second tap in People.
+test("a task assigned on a Desk screen gets its code and goes out at once", async () => {
+  const r = await conn.add_task({ title: "Share the Ryan MIS pack", who: "Praveen", kind: "effort", area: "Ryan" });
+  const line = r.lines.join("\n");
+  const code = (line.match(/\*(T\d+)\*/) || [])[1];
+  assert.ok(code, "no task code in " + line);
+  assert.match(line, /sent ✅/);
+  const m = (await D.allTasks()).find((x) => x.title === "Share the Ryan MIS pack");
+  assert.ok(m.no > 0, "task has no number – a reply could not name it");
+  assert.equal(m.sent, true, "still waiting to be sent from People");
+  assert.ok(textOf(lastTo(PRAVEEN)).includes("[" + code + "]"), "the code is not in the message he gets");
 });
 
 test("acknowledgements get no answer and never reach the AI", async () => {
