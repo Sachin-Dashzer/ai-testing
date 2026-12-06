@@ -52,8 +52,11 @@ function renderAll() {
     {id:"i",no:9,title:"Call Sudhir about the GST notice",area:"Sudhir",with:"Ankit",kind:"call",status:"open",date:T,p:"P2",notes:"",updated:T},
     /* beyond today: proof that "All-time pending" reaches further than the Today lists */
     {id:"f",no:6,title:"Advance tax – Q3 working",area:"EPC",with:"Ankit",kind:"effort",status:"open",date:addD(T,20),p:"P2",notes:"",updated:T},
+    {id:"j",no:10,title:"Ryan – 26AS reconciliation",area:"Ryan",with:"Sachin",kind:"effort",status:"open",sent:true,date:addD(T,15),p:"P2",notes:"",updated:T},
     {id:"g",no:7,title:"Filed the EPC appeal",area:"EPC",with:"Ankit",kind:"effort",status:"done",date:T,p:"P2",notes:"",updated:T}
   );
+  /* someone Ankit added himself: only those can be taken off the team again */
+  CFG.people=["Rohit Verma"];TEAM.push("Rohit Verma");
   E.push({id:"e1",title:"KST hearing",date:T,time:"11:00",type:"Hearing",area:"EPC",where:"Bulandshahr",notes:""});
 
   const threw=[],html={};
@@ -96,7 +99,8 @@ test("Today shows every task on you, and the filter only narrows the same list",
   // the whole list is on screen: one row per task, no slicing. Count only the "on you" list —
   // the team section below it renders rows of its own.
   const rows = (t) => ((t.split('<div class="tsec t">')[0]).match(/class="mr /g) || []).length;
-  assert.equal(rows(h), R.counts.onMe, "every task on you has a row in Everything");
+  // every task on you is on screen – the list also carries the team's urgent work (next test)
+  for (const t of ["EPC – review the appeal draft", "Call Sudhir about the GST notice"]) assert.ok(h.includes(t), t + " is missing from All Today");
   assert.equal(rows(R.slices.call), R.counts.call, "Calls shows all the calls");
   assert.equal(rows(R.slices.effort), R.counts.effort, "Effort shows all the effort");
   assert.equal(R.counts.call + R.counts.effort, R.counts.onMe, "the two filters partition the list");
@@ -104,6 +108,16 @@ test("Today shows every task on you, and the filter only narrows the same list",
   assert.match(h, />Do first</, "the urgent ones lead");
   assert.ok(!h.includes("<span>Calls</span>") && !h.includes("<span>Effort</span>"), "calls and effort are filters, not sections");
   for (const f of ["all", "call", "effort", "wait", "ahead"]) assert.ok(R.slices[f].includes('data-tf="' + f + '"'), f + " chip");
+});
+
+test("Today leads with the day's urgent work whoever holds it, and the team block is today's only", () => {
+  const doFirst = (t) => t.split(">Do first<")[1].split('<div class="tsec')[0];
+  const teamBlock = (t) => t.split('<div class="tsec t">')[1] || "";
+  assert.match(doFirst(R.slices.all), /Sudhir – GST return/, "Praveen's P1 due today is not in Do first");
+  assert.match(teamBlock(R.slices.all), /Sudhir – GST return/, "today's team work is missing from the team block");
+  assert.ok(!teamBlock(R.slices.all).includes("26AS reconciliation"), "a team task dated weeks out still clutters Today");
+  assert.match(R.slices.pending, /26AS reconciliation/, "All-time must list every open team task");
+  assert.match(teamBlock(R.slices.pending), /26AS reconciliation/, "All-time's team block must stay the whole list");
 });
 
 test("Money tasks live on the Money tab and the Calendar, and nowhere else", () => {
@@ -144,9 +158,14 @@ test("A task row is never clipped", () => {
 
 test("Setup gathers the settings and drives every message's wording", () => {
   const h = R.html.vSetup;
-  for (const [id, what] of [["st_my", "your number"], ["st_bot", "bot number"], ["st_savenums", "team numbers"],
+  for (const [id, what] of [["st_newname", "new team member's name"], ["st_newph", "new member's number"], ["st_addperson", "add to team"],
     ["st_savetpl", "save wording"], ["st_tplreset", "reset wording"], ["st_addarea", "add an area"]])
     assert.ok(h.includes('id="' + id + '"'), what + " control");
+  // Setup holds no number of Ankit's own any more - his briefs ask WhatsApp which chat
+  for (const gone of ["st_my", "st_bot", "st_savenums", "data-via"]) assert.ok(!h.includes(gone), gone + " is back on Setup");
+  // a number saves itself where it is typed, so there is no page-wide Save to forget
+  assert.match(h, /data-ph="Praveen"/, "a number field per person");
+  assert.match(h, /data-delperson=/, "someone he added can be taken off the team");
   for (const k of ["greet", "open", "ask1", "askN", "sign", "chase"]) assert.ok(h.includes('data-tpl="' + k + '"'), k + " is editable");
   assert.match(h, /data-ph="Praveen"/, "a number field per person");
   assert.match(h, /data-cad="Praveen|/, "how often to chase");

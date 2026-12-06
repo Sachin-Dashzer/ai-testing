@@ -106,7 +106,8 @@ const gcal=(title,details,date,time)=>{const d=(date||T).replace(/-/g,"");let da
 /* call / WhatsApp / move icons */
 const IC={call:'<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>',
  wa:'<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.15l-.3-.18-3 .78.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.25-.12-1.47-.72-1.7-.8-.23-.09-.4-.13-.56.12-.17.25-.64.8-.79.97-.14.16-.29.18-.54.06a6.7 6.7 0 0 1-3.32-2.9c-.25-.43.25-.4.71-1.33.08-.16.04-.3-.02-.42l-.76-1.83c-.2-.48-.4-.41-.56-.42h-.48a.92.92 0 0 0-.67.31 2.8 2.8 0 0 0-.87 2.08 4.86 4.86 0 0 0 1.02 2.58 11.1 11.1 0 0 0 4.25 3.76c1.58.68 2.2.74 3 .62.48-.07 1.47-.6 1.68-1.18.2-.58.2-1.08.14-1.18-.06-.1-.22-.17-.47-.29z"/></svg>',
- team:'<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 12h12M12 6l6 6-6 6"/></svg>'};
+ team:'<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 12h12M12 6l6 6-6 6"/></svg>',
+ x:'<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>'};
 function whoFor(m){
   if(m.contact)return String(m.contact).split(/[,/&]| and /)[0].trim();
   const t=String(m.title||"").toLowerCase();
@@ -410,12 +411,12 @@ function todayBuckets(){
   return {first,wait,held,calls:me.filter(m=>!ids.has(m.id)&&kindOf(m)==="call").sort(ord),effort:me.filter(m=>!ids.has(m.id)&&kindOf(m)!=="call").sort(ord)};
 }
 const tsec=(cls,title,arr,o)=>arr.length?`<div class="tsec ${cls}"><div class="tsh"><span>${title}</span><i>${arr.length}</i></div>${arr.map(m=>miniRow(m,o||{area:1})).join("")}</div>`:"";
-function teamSec(un){
-  const all=team();if(!all.length)return "";
+function teamSec(un,only){
+  const all=only||team();if(!all.length)return "";
   const ppl=[...by(all,m=>m.with)].map(([n,x])=>({n,x:x.sort(ord),lt:x.filter(late).length,td:x.filter(m=>m.date===T).length,ns:x.filter(m=>m.sent===false).length}))
    .sort((a,c)=>c.lt-a.lt||c.td-a.td||c.x.length-a.x.length);
   const lt=ppl.reduce((s,p)=>s+p.lt,0);
-  return `<div class="tsec t"><div class="tsh"><span>With the team</span><span class="rph"><i>${all.length} open${lt?` · <b style="color:var(--bad)">${lt} late</b>`:""}</i>${ccBar()}</span></div>
+  return `<div class="tsec t"><div class="tsh"><span>With the team${only?" – today":""}</span><span class="rph"><i>${all.length}${only?" due now":" open"}${lt?` · <b style="color:var(--bad)">${lt} late</b>`:""}</i>${ccBar()}</span></div>
    ${ppl.map(p=>{const sx=p.x.filter(m=>m.sent!==false),w=sx.length?mixedLink(p.n,sx):{};const k="P:"+p.n,isO=ccIsOpen(k,p.lt>0||p.ns>0);return `<details class="tmp" data-tmp="${esc(p.n)}" data-tk="${esc(k)}" ${isO?"open":""}><summary><span class="tmn"><span class="tmt"><b>${esc(p.n)}</b><span class="tmc"><span class="ch2">${p.x.length}</span>${p.lt?`<span class="ch2 l">${p.lt} late</span>`:""}${p.td?`<span class="ch2 d">${p.td} today</span>`:""}${p.ns?`<span class="ch2 n">${p.ns} not sent</span>`:""}</span></span><span class="tmq">${esc(p.x[0].title)}${p.x[0].date?` · <span class="${late(p.x[0])?"lt":""}">${esc(fmtD(p.x[0].date))}</span>`:""}${p.x.length>1?` <i>+${p.x.length-1} more</i>`:""}</span></span>${sx.length?`<button class="ib gdn" data-gotreply="${esc(p.n)}" title="${esc(p.n)} says done – close tasks" aria-label="${esc(p.n)} says done – close tasks">✓</button>`:""}${w.href?`<a class="ib wa" href="${esc(w.href)}" data-remind="${esc(p.n)}" title="Chase ${esc(p.n)} on WhatsApp" aria-label="Chase ${esc(p.n)} on WhatsApp">${IC.wa}</a>`:""}<span class="ib tmar" aria-hidden="true">▾</span></summary>
     <div class="tml">${p.x.map(m=>miniRow(m,{})).join("")}</div></details>`}).join("")}
    ${un?`<button class="lat" data-tab="people">${un} new task${un>1?"s":""} not sent yet – open People to send</button>`:""}</div>`;
@@ -435,7 +436,11 @@ function vToday(){
   /* pending: every task still open – any date, mine and the team's. The other lists are today's slice of it. */
   const F={all:onMe,call:onMe.filter(m=>kindOf(m)==="call"),effort:onMe.filter(m=>kindOf(m)!=="call"),wait:waiting,ahead,pending:W().filter(open).sort(ord)};
   const shown=F[todayF]||onMe;
-  const first=shown.filter(m=>late(m)||m.p==="P1"),then=shown.filter(m=>!(late(m)||m.p==="P1"));
+  /* Team work that needs him today: not sent yet, late, or due today. The rest is in People and in All-time. */
+  const tmNow=tmAll.filter(m=>m.sent===false||late(m)||(m.date&&m.date<=T));
+  /* Do first is the day's urgent work whoever holds it – All-time already has the team in `shown`. */
+  const tmHot=todayF==="all"?tmNow.filter(m=>late(m)||m.p==="P1"):[];
+  const first=[...shown.filter(m=>late(m)||m.p==="P1"),...tmHot].sort(ord),then=shown.filter(m=>!(late(m)||m.p==="P1"));
   const dn=doneTodayN();
 
   const sub=[onMe.length?onMe.length+" on you":"",first.length?"<b>"+first.length+" to do first</b>":"",
@@ -450,7 +455,7 @@ function vToday(){
   const bar=`<div class="hcs">${chips.map(([k,l,n])=>`<button class="hc ${todayF===k?"on":""}" data-tf="${k}" aria-pressed="${todayF===k}">${l} <small>${n}</small></button>`).join("")}</div>`;
 
   const lbl={all:"on you",call:"calls on you",effort:"effort on you",wait:"waiting on someone else",ahead:"scheduled for later",pending:"still open"}[todayF];
-  const rowo=m=>miniRow(m,{area:1,kind:todayF==="all"||todayF==="wait",note:todayF==="wait",who:todayF==="pending"&&isTeam(m)});
+  const rowo=m=>miniRow(m,{area:1,kind:todayF==="all"||todayF==="wait",note:todayF==="wait",who:isTeam(m)});
   const body=!shown.length
     ?`<div class="empty">Nothing ${esc(lbl)} right now.</div>`
     :`${first.length?`<div class="tsec hot"><div class="tsh"><span>Do first</span><i>${first.length}</i></div>${first.map(rowo).join("")}</div>`:""}
@@ -472,7 +477,7 @@ function vToday(){
   ${ev.length?`<div class="agenda" style="margin-bottom:12px">${ev.map(evRow).join("")}</div>`:""}
   ${bar}${body}
   ${remQueue().length?`<button class="lat" data-tab="people" style="margin:0 0 10px;border-color:var(--bad);color:var(--bad)">${remQueue().map(([n,x])=>esc(n)+" ("+x.length+")").join(", ")} – due a reminder, open People</button>`:""}
-  ${teamSec(un)}
+  ${teamSec(un,todayF==="pending"?null:tmNow)}
   ${review}
   <div class="brf"><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button><span>Brief to my WhatsApp</span><a class="btn ghost sm" href="${esc(waTo(my,msgBrief()))}">Morning</a><a class="btn ghost sm" href="${esc(waTo(my,msgWrap()))}">Evening wrap</a></div>`;
 }
@@ -1071,68 +1076,71 @@ function vAll(){
   <div class="panel">${grouped(x,m=>m.area,{kind:1,who:1,none:"No tasks match."},AREAS())}</div>
   <div class="bar"><button class="btn ghost sm" data-tab="setup">Add or remove an area in Setup ›</button></div>`;
 }
-/* ===== Setup: the things you change, in one place instead of five ===== */
+/* Setup is where the desk's own rules live: who is on the team and how to reach them, the words
+   every WhatsApp message is built from, and the areas a task can sit in. Read rarely, so it is
+   ordered by how often he comes here: people, wording, areas, then what the desk holds. */
 function vSetup(){
-  const my=String(CFG.myph||"").replace(/\D/g,""),bot=String(CFG.bot||"").replace(/\D/g,"");
   const ph=CFG.phones||{};
   const people=[...new Set([...TEAM,...Object.keys(ph)])];
+  const added=new Set(CFG.people||[]);            /* people he added himself – those can go again */
   const noNum=people.filter(n=>!ph[n]&&team().some(m=>m.with===n));
   const sample=team().filter(m=>m.sent!==false)[0]||team()[0]||mine()[0];
   const who=sample?(isTeam(sample)?sample.with:"Praveen"):"Praveen";
   const preview=sample?waLink(who,[sample]).txt:fill("greet",{name:who})+" "+TPL("open");
+  const NXT={1:2,2:3,3:7,7:1};
 
-  const num=(id,label,val,hint)=>`<div><label class="lbl" for="${id}">${label}</label>
-    <input id="${id}" inputmode="numeric" value="${esc(val)}" placeholder="91XXXXXXXXXX" aria-label="${label}">
-    ${hint?`<p class="hint" style="margin:4px 2px 0">${hint}</p>`:""}</div>`;
+  const prow=n=>{const k=team().filter(m=>m.with===n).length,miss=!ph[n];
+    return `<div class="stpr${miss&&k?" warn":""}">
+     <span class="stpn"><b>${esc(n)}</b><small>${k?k+" open":"nothing open"}${miss?" · no number":""}</small></span>
+     <input inputmode="numeric" data-ph="${esc(n)}" value="${esc(ph[n]||"")}" placeholder="91XXXXXXXXXX" aria-label="WhatsApp number for ${esc(n)}">
+     <button class="cadb" data-cad="${esc(n)}|${NXT[cad(n)]||2}" aria-label="Chasing ${esc(n)} every ${cad(n)} days – tap for a different gap" title="Tap for a different gap">chase <b>${cad(n)}d</b></button>
+     ${added.has(n)&&!k?`<button class="ib del" data-delperson="${esc(n)}" aria-label="Remove ${esc(n)} from the team" title="Remove ${esc(n)}">${IC.x}</button>`:`<span class="stpsl" aria-hidden="true"></span>`}
+    </div>`};
 
   return `<div class="stp">
-  <section class="panel stpc">
-    <div class="phd"><div><h3>Your numbers</h3><small>where Desk sends from, and where your own briefs go</small></div></div>
-    <div class="two">${num("st_my","Your WhatsApp number",my,"Your morning brief and evening wrap open in your own chat.")}
-     ${num("st_bot","Your bot number",bot,"Leave it empty to send new tasks straight to the person.")}</div>
-    <span class="lbl">New tasks go out</span>
-    <div class="seg">${[["bot","Through my bot"],["direct","Straight to the person"]].map(([k,l])=>`<button data-via="${k}" aria-pressed="${k==="direct"?CFG.via==="direct":CFG.via!=="direct"}">${l}</button>`).join("")}</div>
-    <p class="hint" style="margin:8px 2px 0">Reminders always go straight to the person, so the bot never reads one as a new task.</p>
-    <div class="acts"><span></span><button class="btn" id="st_saveown">Save numbers</button></div>
-  </section>
-
-  <section class="panel stpc">
+  <section class="panel stpc wide">
     <div class="phd"><div><h3>Your team</h3><small>a number to reach each person, and how often to chase</small></div>
-      ${noNum.length?`<span class="ch2 l">${noNum.length} without a number</span>`:""}</div>
-    <div class="stpt">${people.map(n=>{const k=team().filter(m=>m.with===n).length;return `<div class="stpr">
-      <span class="stpn"><b>${esc(n)}</b><small>${k?k+" open":"nothing open"}${ph[n]?"":" · no number"}</small></span>
-      <input inputmode="numeric" data-ph="${esc(n)}" value="${esc(ph[n]||"")}" placeholder="91XXXXXXXXXX" aria-label="WhatsApp number for ${esc(n)}">
-      <button class="btn ghost sm" data-cad="${esc(n)}|${({1:2,2:3,3:7,7:1})[cad(n)]||2}" title="Tap to change">chase every ${cad(n)}d</button>
-    </div>`}).join("")}</div>
-    <div class="acts"><span></span><button class="btn" id="st_savenums">Save numbers</button></div>
+      ${noNum.length?`<span class="ch2 l">${noNum.length} need a number</span>`:`<span class="ch2 g">${people.length} people</span>`}</div>
+    <div class="stpt">${people.map(prow).join("")}</div>
+    <div class="stpadd">
+      <input id="st_newname" placeholder="Add someone – name" aria-label="New team member's name" autocomplete="off" spellcheck="false">
+      <input id="st_newph" inputmode="numeric" placeholder="91XXXXXXXXXX" aria-label="WhatsApp number for the new team member">
+      <button class="btn sm" id="st_addperson">Add to team</button>
+    </div>
+    <p class="hint">A number is saved the moment you leave the box. Someone new can be given tasks straight away; without a number Desk cannot send them on WhatsApp.</p>
   </section>
 
-  <section class="panel stpc">
-    <div class="phd"><div><h3>Message wording</h3><small>every WhatsApp message Desk writes is built from these lines</small></div>
-      <button class="btn ghost sm" id="st_tplreset">Reset to default</button></div>
-    ${Object.keys(TPLD).map(k=>{const cur=(CFG.tpl||{})[k],on=cur!==undefined&&String(cur).trim()!==""&&cur!==TPLD[k];
-      return `<div class="stpf"><label class="lbl" for="tpl_${k}">${esc(TPLL[k])}${on?' <span class="ch2">edited</span>':""}</label>
-      <textarea id="tpl_${k}" data-tpl="${k}" rows="2" placeholder="${esc(TPLD[k])}" aria-label="${esc(TPLL[k])}">${esc(cur===undefined?"":cur)}</textarea></div>`}).join("")}
-    <p class="hint" style="margin:6px 2px 0">{name} is the person, {task} is the task. Leave a box empty to use the default shown in grey.</p>
+  <section class="panel stpc wide">
+    <div class="phd"><div><h3>Message wording</h3><small>every WhatsApp message Desk writes is built from these six lines</small></div>
+      <span class="sectbtn"><button class="btn ghost sm" data-tab="msg">Every message type</button><button class="btn ghost sm" id="st_tplreset">Reset to default</button></span></div>
+    <div class="stpwrap">
+      <div>
+        <div class="stpw">${Object.keys(TPLD).map(k=>{const cur=(CFG.tpl||{})[k],on=cur!==undefined&&String(cur).trim()!==""&&cur!==TPLD[k];
+          return `<div class="stpf"><label class="lbl" for="tpl_${k}">${esc(TPLL[k])}${on?' <span class="ch2">edited</span>':""}</label>
+          <textarea id="tpl_${k}" data-tpl="${k}" rows="2" placeholder="${esc(TPLD[k])}" aria-label="${esc(TPLL[k])}">${esc(cur===undefined?"":cur)}</textarea></div>`}).join("")}</div>
+        <p class="hint">{name} is the person, {task} is the task. An empty box uses the grey line.</p>
+      </div>
+      <div class="stppv">
+        <div class="grp" style="margin-top:0"><span>How it reads</span><i>${sample?esc(who):"example"}</i></div>
+        <div class="stprev">${esc(preview)}</div>
+      </div>
+    </div>
     <div class="acts"><span></span><button class="btn" id="st_savetpl">Save wording</button></div>
-    <div class="phd" style="margin-top:14px"><div><h3 style="font-size:15px">How it reads</h3><small>${sample?"a real message, for "+esc(who):"an example"}</small></div></div>
-    <pre class="mpre">${esc(preview)}</pre>
-    <div class="bar" style="margin:8px 0 0"><button class="btn ghost sm" data-tab="msg">Every message type ›</button></div>
   </section>
 
   <section class="panel stpc">
     <div class="phd"><div><h3>Areas</h3><small>the buckets a task can belong to</small></div></div>
     <div class="stpa">${AREAS().map(a=>{const k=M.filter(m=>open(m)&&m.area===a).length;
-      return `<span class="stpg"><b>${esc(a)}</b><small>${k||"empty"}</small>${k?"":`<button class="ib" data-delarea="${esc(a)}" title="Remove ${esc(a)}" aria-label="Remove ${esc(a)}">×</button>`}</span>`}).join("")}</div>
-    <div class="bar" style="margin-top:10px"><input id="st_newarea" placeholder="Add an area, e.g. Ikla land" style="max-width:260px" aria-label="New area"><button class="btn ghost sm" id="st_addarea">Add area</button></div>
-    <p class="hint" style="margin:8px 2px 0">An area with open tasks can't be removed – move or close them first. Rename and reorder the Board's blocks from Board › Edit blocks.</p>
+      return `<span class="stpg"><b>${esc(a)}</b>${k?`<small>${k}</small>`:`<button class="ib" data-delarea="${esc(a)}" title="Remove ${esc(a)}" aria-label="Remove the area ${esc(a)}">${IC.x}</button>`}</span>`}).join("")}</div>
+    <div class="stpadd two"><input id="st_newarea" placeholder="Add an area, e.g. Ikla land" aria-label="New area"><button class="btn sm" id="st_addarea">Add area</button></div>
+    <p class="hint">An area with open tasks keeps its count instead of a cross – move or close those tasks to remove it. Board blocks are renamed and reordered from Board › Edit blocks.</p>
   </section>
 
   <section class="panel stpc">
     <div class="phd"><div><h3>This desk</h3><small>what is in it right now</small></div></div>
     <div class="stats4"><div><b>${W().filter(open).length}</b><span>open tasks</span></div><div><b style="color:var(--bad)">${W().filter(late).length}</b><span>late</span></div>
      <div><b>${E.length}</b><span>calendar entries</span></div><div><b>${M.filter(m=>m.status==="done").length}</b><span>done, all time</span></div></div>
-    <div class="bar" style="margin-top:10px"><button class="btn ghost sm" data-tab="all">All tasks</button><button class="btn ghost sm" data-arr="1">Edit Board blocks</button></div>
+    <div class="bar" style="margin-top:12px"><button class="btn ghost sm" data-tab="all">All tasks</button><button class="btn ghost sm" data-arr="1">Edit Board blocks</button><button class="btn ghost sm" data-tab="money">Money</button></div>
   </section>
   </div>`;
 }
@@ -1505,6 +1513,13 @@ async function markSent(ids,via){
     try{await db.collection("matters").doc(id).update({sent:true,notes:fmtD(T)+": sent to "+m.with+" on WhatsApp"+(via==="bot"?" (via bot)":"")+(m.notes?"\n"+m.notes:""),updated:new Date().toISOString()})}catch(e){fail(e);return}}
   toast(ids.length>1?ids.length+" tasks marked sent.":"Marked sent.");
 }
+/** "+91 95993 08982", "095993 08982", "9599308982" -> "919599308982"; empty clears it. */
+const normPh=v=>{let d=String(v||"").replace(/\D/g,"");if(d.length===11&&d[0]==="0")d=d.slice(1);if(d.length===10)d="91"+d;return d};
+function savePh(n,raw){const v=normPh(raw),cur=String((CFG.phones||{})[n]||"");
+  if(v===cur)return;
+  const p=Object.assign({},CFG.phones||{});if(v)p[n]=v;else delete p[n];
+  cfgSave({phones:p},true);toast(v?"Number saved for "+n+".":"Number cleared for "+n+".");
+}
 async function cfgSave(patch,quiet){if(!db)return;CFG=Object.assign({},CFG,patch);Object.keys(CFG).forEach(k=>{if(CFG[k]===null)delete CFG[k]});render();try{await db.doc("config/main").set(CFG);if(!quiet)toast("Saved.")}catch(e){fail(e)}}
 async function copy(txt){try{await navigator.clipboard.writeText(txt);toast("Copied – paste it in WhatsApp.")}catch(e){
   sheet.innerHTML=`<div class="card"><div class="shd"><b>Copy this</b><button class="btn ghost sm" data-close>Close</button></div><textarea class="copybox">${esc(txt)}</textarea></div>`;sheet.hidden=false;sheet.querySelector("textarea").select()}}
@@ -1594,9 +1609,20 @@ document.addEventListener("click",ev=>{
   if(d.ccall){d.ccall==="shrink"?shrinkAll():expandAll();render();return}
   if(d.tf){todayF=d.tf;render();return}
   if(d.gl){glO=glO===d.gl?"":d.gl;render();return}
-  if(b.id==="st_saveown"){const g=i=>{let v=$("#"+i).value.replace(/D/g,"");if(v.length===10)v="91"+v;return v};
-    cfgSave({myph:g("st_my")||null,bot:g("st_bot")||null});return}
-  if(b.id==="st_savenums"){const ph={};document.querySelectorAll("[data-ph]").forEach(i=>{let v=i.value.replace(/D/g,"");if(v.length===10)v="91"+v;if(v)ph[i.dataset.ph]=v});cfgSave({phones:ph});return}
+  if(b.id==="st_addperson"){const nm=$("#st_newname").value.trim().replace(/\s+/g," ");
+    if(!nm){$("#st_newname").focus();return}
+    const hit=[...TEAM,...Object.keys(CFG.phones||{})].find(x=>x.toLowerCase()===nm.toLowerCase());
+    if(hit){toast(hit+" is already in your team.");$("#st_newname").focus();return}
+    const v=normPh($("#st_newph").value);
+    TEAM.push(nm);
+    const patch={people:[...new Set([...(CFG.people||[]),nm])]};
+    if(v)patch.phones=Object.assign({},CFG.phones||{},{[nm]:v});
+    cfgSave(patch,true);toast(nm+" is on your team"+(v?"":" - add a number to send tasks on WhatsApp")+".");return}
+  if(d.delperson){const n=d.delperson,k=M.filter(m=>open(m)&&m.with===n).length;
+    if(k){toast(n+" still has "+k+" open task"+(k>1?"s":"")+" - close or hand them over first.");return}
+    const i=TEAM.indexOf(n);if(i>=0)TEAM.splice(i,1);
+    const p=Object.assign({},CFG.phones||{});delete p[n];
+    cfgSave({people:(CFG.people||[]).filter(x=>x!==n),phones:p});return}
   if(b.id==="st_savetpl"){const t={};document.querySelectorAll("[data-tpl]").forEach(i=>{const v=i.value.trim();if(v&&v!==TPLD[i.dataset.tpl])t[i.dataset.tpl]=v});cfgSave({tpl:Object.keys(t).length?t:null});return}
   if(b.id==="st_tplreset"){cfgSave({tpl:null});return}
   if(b.id==="st_addarea"){const v=$("#st_newarea").value.trim();
@@ -1691,6 +1717,7 @@ document.addEventListener("click",ev=>{
 document.addEventListener("change",e=>{
   const t=e.target;
   if(t.id==="fa"){allF.a=t.value;render()}
+  else if(t.dataset.ph!==undefined){savePh(t.dataset.ph,t.value)}
   else if(t.dataset.pi!==undefined){const p=props[+t.dataset.pi];const f=t.dataset.pf;p[f]=f==="on"?t.checked:t.value;if(f==="k"||f==="on")renderReview()}
 });
 document.addEventListener("toggle",e=>{const t=e.target;if(!t||!t.dataset||t.dataset.tk===undefined)return;
