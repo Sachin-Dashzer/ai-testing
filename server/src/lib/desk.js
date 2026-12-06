@@ -108,6 +108,9 @@ async function nextNo() {
   return n;
 }
 
+/** An unrecognised area on a task that carries a rupee figure is Money, not the fallback area. */
+const moneyArea = (c, v) => (Math.round(+v.amt) > 0 ? areasOf(c).find((a) => /^money$/i.test(a)) : "") || "";
+
 /** Adds a task in the exact shape Desk's "Add" (addAll) writes. */
 export async function addTask(v, { via = "WhatsApp" } = {}) {
   const c = await deskConfig();
@@ -117,7 +120,8 @@ export async function addTask(v, { via = "WhatsApp" } = {}) {
   const m = {
     title: String(v.title || "").trim().slice(0, 140),
     next: String(v.next || ""),
-    area: areasOf(c).includes(v.area) ? v.area : areasOf(c)[areasOf(c).length - 1],
+    area: areasOf(c).includes(v.area) ? v.area : moneyArea(c, v) || areasOf(c)[areasOf(c).length - 1],
+    amt: Math.round(+v.amt) || 0,
     with: who,
     kind: v.kind === "call" ? "call" : "effort",
     sent: !team.includes(who),

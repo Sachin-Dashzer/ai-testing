@@ -423,3 +423,26 @@ test("6 · Reply from Desk's Replies to check goes to that person from the busin
   assert.equal(textOf(lastTo(SACHIN)), "Sent on email, please check.");
   assert.equal((await store.get("replies", "rp-x1")).data.replied, "Sent on email, please check.");
 });
+
+test("7 · A money command lands in Money with its amount, not in the fallback area", async () => {
+  // Model names the area: stored as given, amount carried through
+  ownerAnswer = { ...empty, tasks: [{ who: "Ankit", phone: "", kind: "call", title: "Recover Explore – audit fee", next: "Call Explore for the pending audit fee", area: "Money", contact: "Explore", date: "", p: "P2", amt: 40000, match: "" }] };
+  await handleOwner("Explore se 40,000 rupees audit fee recover karna hai");
+  const rec = (await D.allTasks()).find((x) => x.title === "Recover Explore – audit fee");
+  assert.equal(rec.area, "Money", "money task is filed under Money");
+  assert.equal(rec.amt, 40000, "amount stored, so Money shows the figure");
+
+  // Model gives no usable area but there is a rupee figure: Money, never the fallback ("Personal")
+  ownerAnswer = { ...empty, tasks: [{ who: "Ankit", phone: "", kind: "effort", title: "Pay Himanshu – site advance", next: "Transfer the site advance to Himanshu", area: "", contact: "Himanshu", date: "", p: "P2", amt: 25000, match: "" }] };
+  await handleOwner("Himanshu ko 25k site advance pay karna hai");
+  const pay = (await D.allTasks()).find((x) => x.title === "Pay Himanshu – site advance");
+  assert.equal(pay.area, "Money");
+  assert.equal(pay.amt, 25000);
+
+  // No figure and no area: unchanged behaviour, the fallback area
+  ownerAnswer = { ...empty, tasks: [{ who: "Ankit", phone: "", kind: "effort", title: "Renew office insurance", next: "Renew the office insurance", area: "", contact: "", date: "", p: "P2", match: "" }] };
+  await handleOwner("office insurance renew karna hai");
+  const other = (await D.allTasks()).find((x) => x.title === "Renew office insurance");
+  assert.equal(other.area, "Personal");
+  assert.equal(other.amt, 0);
+});

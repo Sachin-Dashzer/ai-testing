@@ -301,6 +301,7 @@ async function apply(parsed, v) {
       contact: t.contact,
       date: t.date,
       p: t.p,
+      amt: t.amt,
     });
     v.M.push(m);
     if (team.includes(who)) toSend.push(m);

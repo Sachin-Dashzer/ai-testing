@@ -1,0 +1,150 @@
+// Renders every Desk screen in a bare sandbox – no DOM library, just enough stubs that the view
+// functions (which only build HTML strings) can run. Catches a view that throws, an unclosed
+// template literal, and a section that silently stops rendering.
+//
+// desk.js is one big { … } block, so the checks are spliced inside it: that is the only way to
+// reach M, E, tab, calD and the async functions (an async declaration in a block does not hoist out).
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const src = fs.readFileSync(new URL("../../client/public/legacy/desk.js", import.meta.url), "utf8");
+
+const el = () => new Proxy(function () {}, {
+  get(t, k) {
+    if (k === "value" || k === "textContent" || k === "innerHTML") return "";
+    if (k === "dataset") return new Proxy({}, { get: () => "" });
+    if (k === "classList") return { add() {}, remove() {}, toggle() {}, contains: () => false };
+    if (k === "hidden") return true;
+    if (k === "length") return 0;
+    if (k === Symbol.iterator) return [][Symbol.iterator].bind([]);
+    return el();
+  },
+  set: () => true,
+  apply: () => el(),
+});
+
+function renderAll() {
+  const ctx = {
+    document: { querySelector: () => el(), querySelectorAll: () => [], addEventListener() {}, body: el(), activeElement: null, documentElement: el(), createElement: () => el(), getElementById: () => el(), hidden: true },
+    window: { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    location: { hash: "", href: "" }, history: { replaceState() {} },
+    navigator: { clipboard: {}, userAgent: "node" },
+    claude: { use: async () => { throw new Error("no claude in the sandbox"); } },
+    setTimeout, clearTimeout, setInterval: () => 0, console, Date, Math, JSON, Intl, Proxy,
+    fetch: async () => { throw new Error("offline"); }, requestAnimationFrame: (f) => f(),
+  };
+  ctx.globalThis = ctx; ctx.self = ctx;
+  vm.createContext(ctx);
+
+  const checks = `
+  M.push(
+    {id:"a",no:1,title:"Recover from Explore – audit fee",area:"Money",amt:40000,out:false,book:"Minenii",with:"Ankit",kind:"call",status:"open",date:T,contact:"Explore",p:"P1",notes:"",updated:T},
+    {id:"b",no:2,title:"Pay Himanshu – site advance",area:"Money",amt:25000,out:true,book:"",with:"Ankit",kind:"call",status:"open",date:T,contact:"Himanshu",p:"P2",notes:"",updated:T},
+    {id:"c",no:3,title:"Sudhir – GST return",area:"Sudhir",with:"Praveen",kind:"effort",status:"open",sent:false,date:T,p:"P1",notes:"",updated:T},
+    {id:"d",no:4,title:"Call Rajnish",area:"EPC",with:"Ankit",kind:"call",status:"open",wait:"Rajnish",date:T,p:"P2",notes:"",updated:T},
+    /* an older money task: no out, no amt – direction and figure still come off the title */
+    {id:"e",no:5,title:"Pay ₹12,000 to the vendor",area:"Money",with:"Ankit",kind:"call",status:"open",date:T,p:"P2",notes:"",updated:T}
+  );
+  E.push({id:"e1",title:"KST hearing",date:T,time:"11:00",type:"Hearing",area:"EPC",where:"Bulandshahr",notes:""});
+
+  const threw=[],html={};
+  const views={vToday,vMe,vPeople,vBlocks,vCal,vMoney,vGlance,vSetup,vMsg};
+  for(const k in views){try{html[k]=views[k]()}catch(e){threw.push(k+": "+e.message)}}
+  html.vBlock=(()=>{try{return vBlock(["Minenii","biz"])}catch(e){threw.push("vBlock: "+e.message);return ""}})();
+  tab="calendar";calD=T;
+  for(const m of ["task","rem","money"]){try{addSheet(m)}catch(e){threw.push("addSheet("+m+"): "+e.message)}}
+  const money=M.filter(m=>open(m)&&/^money$/i.test(String(m.area||"").trim()));
+  /* the Today filter must reach every task on you, and each slice must stay inside the whole */
+  const onMe=mine().filter(m=>!m.wait&&!m.hold);
+  const slices={};
+  for(const f of ["all","call","effort","wait","ahead"]){todayF=f;slices[f]=vToday()}
+  todayF="all";
+  const counts={onMe:onMe.length,call:onMe.filter(m=>kindOf(m)==="call").length,effort:onMe.filter(m=>kindOf(m)!=="call").length};
+  /* message wording comes from one place: change it and every message changes */
+  const before=waLink("Praveen",[M.find(x=>x.id==="c")]).txt;
+  CFG.tpl={open:"quick one.",sign:"Thanks."};
+  const after=waLink("Praveen",[M.find(x=>x.id==="c")]).txt;
+  CFG.tpl=null;
+  globalThis.__R={threw,html,slices,counts,before,after,
+    out:mSum(money.filter(isOut)),rec:mSum(money.filter(m=>!isOut(m)))};
+  `;
+  const cut = src.lastIndexOf("}");
+  new vm.Script(src.slice(0, cut) + "\n" + checks + "\n}").runInContext(ctx);
+  return ctx.__R;
+}
+
+const R = renderAll();
+
+test("every Desk screen renders without throwing", () => {
+  assert.equal([...R.threw].join(" | "), "", "a view threw");
+  for (const [k, h] of Object.entries(R.html)) assert.ok(h.length > 300, k + " rendered almost nothing (" + h.length + " chars)");
+});
+
+test("Today shows every task on you, and the filter only narrows the same list", () => {
+  const h = R.slices.all;
+  // the whole list is on screen: one row per task, no slicing. Count only the "on you" list —
+  // the team section below it renders rows of its own.
+  const rows = (t) => ((t.split('<div class="tsec t">')[0]).match(/class="mr /g) || []).length;
+  assert.equal(rows(h), R.counts.onMe, "every task on you has a row in Everything");
+  assert.equal(rows(R.slices.call), R.counts.call, "Calls shows all the calls");
+  assert.equal(rows(R.slices.effort), R.counts.effort, "Effort shows all the effort");
+  assert.equal(R.counts.call + R.counts.effort, R.counts.onMe, "the two filters partition the list");
+  // urgency splits the one list; category never does
+  assert.match(h, />Do first</, "the urgent ones lead");
+  assert.ok(!h.includes("<span>Calls</span>") && !h.includes("<span>Effort</span>"), "calls and effort are filters, not sections");
+  for (const f of ["all", "call", "effort", "wait", "ahead"]) assert.ok(R.slices[f].includes('data-tf="' + f + '"'), f + " chip");
+});
+
+test("A task row is never clipped", () => {
+  const css = fs.readFileSync(new URL("../../client/public/legacy/desk.css", import.meta.url), "utf8");
+  const mr = css.match(/^.mr{[^}]*}/m)[0];
+  assert.ok(mr.includes("min-height:46px"), "rows grow to their content: " + mr);
+  assert.ok(!/[^-]height:46px/.test(mr) && !mr.includes("overflow:hidden"), "no fixed height or clipped overflow: " + mr);
+  const mb = css.match(/^.mb{[^}]*}/m)[0];
+  assert.ok(!mb.includes("line-clamp"), "the title is not clamped by default: " + mb);
+  assert.match(css, /.fl .mb,.bsc .mb{[^}]*line-clamp:2/, "the Board's dense windows still clamp on purpose");
+});
+
+test("Setup gathers the settings and drives every message's wording", () => {
+  const h = R.html.vSetup;
+  for (const [id, what] of [["st_my", "your number"], ["st_bot", "bot number"], ["st_savenums", "team numbers"],
+    ["st_savetpl", "save wording"], ["st_tplreset", "reset wording"], ["st_addarea", "add an area"]])
+    assert.ok(h.includes('id="' + id + '"'), what + " control");
+  for (const k of ["greet", "open", "ask1", "askN", "sign", "chase"]) assert.ok(h.includes('data-tpl="' + k + '"'), k + " is editable");
+  assert.match(h, /data-ph="Praveen"/, "a number field per person");
+  assert.match(h, /data-cad="Praveen|/, "how often to chase");
+  assert.match(h, /data-delarea="/, "an unused area can be removed");
+  // editing the wording changes what actually goes out
+  assert.match(R.before, /hope you're doing well/);
+  assert.match(R.after, /quick one./);
+  assert.match(R.after, /Thanks.$/);
+  assert.ok(!R.after.includes("hope you're doing well"), "the old line is gone from the real message");
+});
+
+test("Calendar shows tasks, reminders and money for the chosen day", () => {
+  const h = R.html.vCal;
+  assert.match(h, />Tasks · 2</, "the day's two non-money tasks");
+  assert.match(h, />Reminders · 1</, "the day's reminder");
+  assert.match(h, /Money · 3 · ₹77K/, "the day's money, with its total");
+  for (const m of ["task", "rem", "money"]) assert.ok(h.includes('data-addmode="' + m + '"'), "+ button for " + m);
+});
+
+test("People cards shrink, and Board and People both offer shrink all / expand all", () => {
+  assert.ok(R.html.vPeople.includes('data-pc="P:Praveen"'), "the person card header toggles");
+  for (const v of ["vPeople", "vBlocks"]) for (const a of ["shrink", "expand"]) assert.ok(R.html[v].includes('data-ccall="' + a + '"'), a + " all on " + v);
+});
+
+test("Backing out of a block is offered as ← Board", () => {
+  assert.match(R.html.vBlock, /data-blk="">← Board</);
+});
+
+test("Money splits by direction and by whose money it is", () => {
+  assert.equal(R.rec, 40000, "to recover");
+  assert.equal(R.out, 37000, "to pay out: out:true 25,000 plus the older “Pay ₹12,000” title");
+  assert.match(R.html.vMoney, />Whose money</);
+  assert.match(R.html.vMoney, /Minenii/, "the book a recovery belongs to");
+  assert.ok(R.html.vMoney.includes('data-addmode="money"'), "+ Add money");
+});

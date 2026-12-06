@@ -54,7 +54,18 @@ const phone=n=>String((CFG.phones||{})[n]||"").replace(/\D/g,"");
 
 /* WhatsApp */
 const ji=n=>{n=String(n||"").trim();if(!n)return"";if(/\s(ji)$/i.test(n))return n.replace(/\s(ji)$/i," Ji");if(/\b(sir|ma'?am|madam|bhaiya|didi)$/i.test(n))return n;return n.replace(/^(CA|CS|Adv\.?|Mr\.?|Mrs\.?|Ms\.?|Dr\.?)\s+/i,"")+" Ji"};
-const hi=n=>"Hi"+(n?" "+ji(n):"")+",";
+/* Every outgoing WhatsApp message is built from these six lines. Setup edits them; blank = the default. */
+const TPLD={
+  greet:"Hi {name},",
+  open:"hope you're doing well.",
+  ask1:"Could you please take this up – {task}?",
+  askN:"Could you please take these up when you get a chance:",
+  sign:"Do let me know once it's done, or if you need anything from my side. Thanks!",
+  chase:"Just wanted to check on {task} – any update from your side?"};
+const TPLL={greet:"Greeting",open:"Opening line",ask1:"Asking for one task",askN:"Asking for several",sign:"Sign-off",chase:"Chasing for an update"};
+const TPL=k=>{const v=(CFG.tpl||{})[k];return v===undefined||String(v).trim()===""?TPLD[k]:String(v)};
+const fill=(k,o)=>TPL(k).replace(/\{(\w+)\}/g,(x,f)=>o&&o[f]!==undefined?o[f]:"").replace(/ +([,.!?])/g,"$1").replace(/ {2,}/g," ").trim();
+const hi=n=>fill("greet",{name:ji(n)});
 const nl=(arr,f,o=0)=>arr.map((m,i)=>(i+1+o)+". "+f(m)).join("\n\n");
 const wds=t=>String(t||"").toLowerCase().match(/[a-z₹0-9]{4,}/g)||[];
 const what=m=>{const t=String(m.title||""),n=String(m.next||"");if(!n||n===t)return t;const tw=new Set(wds(t));return wds(n).some(w=>tw.has(w))?n:t+": "+n.charAt(0).toLowerCase()+n.slice(1)};
@@ -64,8 +75,8 @@ function waLink(n,items){
   const viaBot=CFG.via!=="direct"&&CFG.bot;let num,txt;
   if(viaBot){num=String(CFG.bot).replace(/\D/g,"");txt=items.map(m=>n+": "+taskLine(m)).join("\n")}
   else{num=phone(n);const one=items[0],w=what(one),verb=/^(finalise|finalize|file|prepare|share|send|get|collect|follow|coordinate|complete|pay|confirm|draft|check|ask|take|arrange|submit|review|update|deposit|recover|make)\b/i.test(w);
-    txt=items.length>1?hi(n)+" hope you're doing well.\n\nCould you please take these up when you get a chance:\n\n"+nl(items,taskLine)+"\n\nWhen one is done, just reply with its number and “done” (e.g. “1 done”).\n\nDo let me know once they're done, or if you need anything from my side. Thanks!"
-    :hi(n)+" hope you're doing well.\n\n"+(verb?"Could you please "+lc(taskLine(one)):"Could you please take this up – "+taskLine(one))+"?\n\nDo let me know once it's done, or if you need anything from my side. Thanks!"}
+    txt=items.length>1?hi(n)+" "+TPL("open")+"\n\n"+TPL("askN")+"\n\n"+nl(items,taskLine)+"\n\nWhen one is done, just reply with its number and “done” (e.g. “1 done”).\n\n"+TPL("sign")
+    :hi(n)+" "+TPL("open")+"\n\n"+(verb?"Could you please "+lc(taskLine(one))+"?":fill("ask1",{task:taskLine(one)}))+"\n\n"+TPL("sign")}
   return {href:num?"https://wa.me/"+num+"?text="+encodeURIComponent(txt):"",txt,via:viaBot?"bot":"direct"};
 }
 
@@ -75,7 +86,7 @@ function mixedLink(n,items){
   if(!pend.length)return waLink(n,un);
   const num=phone(n);
   const again=pend.some(m=>(m.rem||0)>=1);
-  let txt=hi(n)+" hope all is well.\n\n";
+  let txt=hi(n)+" "+TPL("open")+"\n\n";
   if(un.length)txt+=(un.length>1?"A couple of new things for you:":"One new thing for you:")+"\n\n"+nl(un,taskLine)+"\n\nAlso, ";
   const p1=pend.length>1;const lead=again?(p1?"just following up again on these – could you let me know where they stand?":"just following up again on this – could you let me know where it stands?"):(p1?"just wanted to check how these are going:":"just wanted to check how this is going:");
   txt+=(un.length?lead:lead.charAt(0).toUpperCase()+lead.slice(1))+"\n\n"+nl(pend.sort(ord),m=>what(m)+dueTxt(m)+(code(m)?" ["+code(m)+"]":""),un.length)+"\n\nA quick update, or a date by when we can expect "+(p1?"these":"it")+", would really help. Thanks!";
@@ -97,14 +108,14 @@ function whoFor(m){
   const names=[...new Set([...TEAM,...Object.keys(CFG.phones||{})])];
   return names.find(n=>t.includes(String(n).toLowerCase()))||"";
 }
-const msgFor=(m,n)=>hi(n)+" hope you're doing well.\n\nJust wanted to check on "+m.title+" – any update from your side?\n\nPlease let me know whenever convenient. Thank you!";
+const msgFor=(m,n)=>hi(n)+" "+TPL("open")+"\n\n"+fill("chase",{task:m.title})+"\n\nPlease let me know whenever convenient. Thank you!";
 function acts(m,o={}){
   if(isTeam(m)||!open(m)||selMode)return"";
   let h="";const wt=m.wait;
   if(kindOf(m)==="call"||wt){const n=wt||whoFor(m),p=n?phone(n):"";
     if(!wt)h+=p?`<a class="ib call" href="tel:+${p}" data-ping="${esc(m.id)}|called" aria-label="Call ${esc(n)}" title="Call ${esc(n)}">${IC.call}</a>`
         :`<button class="ib call" data-addph="${esc(n)}|${esc(m.id)}" aria-label="Add number to call${n?" "+esc(n):""}" title="Add number">${IC.call}</button>`;
-    h+=`<a class="ib wa" href="https://wa.me/${p}?text=${encodeURIComponent(wt?hi(wt)+" hope you're doing well. Any update on "+m.title+"? Do let me know when you can. Thanks!":msgFor(m,n))}" data-ping="${esc(m.id)}|${wt?"asked "+esc(wt)+" on WhatsApp":"messaged on WhatsApp"}" aria-label="WhatsApp ${esc(n||"")}" title="WhatsApp${n?" "+esc(n):""}">${IC.wa}</a>`}
+    h+=`<a class="ib wa" href="https://wa.me/${p}?text=${encodeURIComponent(wt?hi(wt)+" "+TPL("open")+" Any update on "+m.title+"? Do let me know when you can. Thanks!":msgFor(m,n))}" data-ping="${esc(m.id)}|${wt?"asked "+esc(wt)+" on WhatsApp":"messaged on WhatsApp"}" aria-label="WhatsApp ${esc(n||"")}" title="WhatsApp${n?" "+esc(n):""}">${IC.wa}</a>`}
   if(!m.wait)h+=m.hold?`<button class="ib ihd act" data-act="${esc(m.id)}" aria-label="Back to action: ${esc(m.title)}" title="Back to action – it's in my hands now">A</button>`:`<button class="ib ihd" data-hold="${esc(m.id)}" aria-label="Put on hold: ${esc(m.title)}" title="Hold – waiting on someone else">H</button>`;
   h+=`<button class="ib more" data-open="${esc(m.id)}" aria-label="More actions: ${esc(m.title)}" title="Done, hand over, switch, snooze">⋯</button>`;
   return `<div class="ibs">${h}</div>`;
@@ -199,7 +210,7 @@ function row(m,o={}){
   const ln=lastNote(m);
   let act="";
   if(o.move&&!isTeam(m))act=`<div class="act">${acts(m)}</div>`;
-  if(o.chase){const p=phone(m.with);const txt=hi(m.with)+" hope all is well. Any update on "+m.title+"? Please let me know where it stands. Thanks!";act=`<div class="act">${p?`<a class="btn wa sm" href="https://wa.me/${p}?text=${encodeURIComponent(txt)}" data-chased="${esc(m.id)}">Ask</a>`:`<button class="btn ghost sm" data-chasecopy="${esc(m.id)}">Ask</button>`}</div>`}
+  if(o.chase){const p=phone(m.with);const txt=hi(m.with)+" "+TPL("open")+" Any update on "+m.title+"? Please let me know where it stands. Thanks!";act=`<div class="act">${p?`<a class="btn wa sm" href="https://wa.me/${p}?text=${encodeURIComponent(txt)}" data-chased="${esc(m.id)}">Ask</a>`:`<button class="btn ghost sm" data-chasecopy="${esc(m.id)}">Ask</button>`}</div>`}
   if(o.send&&m.sent===false){const w=waLink(m.with,[m]);act=`<div class="act">${w.href?`<a class="btn wa sm" href="${esc(w.href)}" data-sent="${esc(m.id)}">Send</a>`:`<button class="btn ghost sm" data-copysend="${esc(m.id)}">Copy</button>`}</div>`}
   if(selMode)act="";
   const tk=selMode&&open(m)?`<button class="tick" data-sel="${esc(m.id)}" aria-label="Select: ${esc(m.title)}" aria-pressed="${sel.has(m.id)}"><span class="box ${sel.has(m.id)?"on":""}">✓</span></button>`:"";
@@ -243,7 +254,7 @@ function miniRow(m,o){
   const l=late(m);const lead=o.who?`<b>${esc(m.with)}</b> · `:(o.lead&&m.contact&&!String(m.title).toLowerCase().includes(String(m.contact).toLowerCase())?`<b>${esc(m.contact)}</b> · `:"");
   const ac=acts(m);const am=amtOf(m);
   const dn=m.status==="done";
-  return `<div class="mr ${l?"over":""} ${ac?"hasact":""} ${dn?"closed":""}">${selMode&&open(m)?`<button class="mt" data-sel="${esc(m.id)}" aria-pressed="${sel.has(m.id)}" aria-label="Select: ${esc(m.title)}"><span class="sbx ${sel.has(m.id)?"on":""}">${sel.has(m.id)?"✓":""}</span></button>`:`<button class="mt" data-done="${esc(m.id)}" aria-label="${dn?"Reopen":"Mark done"}: ${esc(m.title)}" title="${dn?"Reopen "+esc(code(m)||m.title):"Mark done"}"><span>${dn?"✓":""}</span></button>`}<button class="mb" data-open="${esc(m.id)}">${dn&&code(m)?`<span class="ch2 tcode">${esc(code(m))}</span> `:""}${lead}${esc(m.title)}${m.p==="P1"?'<span class="ch2 p">P1</span>':""}${m.hold?`<span class="ch2 hld">on hold${m.holdWhy?" · "+esc(m.holdWhy):""} · check ${esc(fmtD(m.hold))}</span>`:m.date?`<span class="ch2 ${l?"l":""}">${l?"late ":""}${esc(fmtD(m.date))}</span>`:""}${isTeam(m)&&m.sent===false?'<span class="ch2 s">not sent</span>':""}${o.area?`<span class="ch2">${esc(m.area)}</span>`:""}${am?`<span class="ch2 a">₹${esc(inr(am))}</span>`:""}${m.wait&&!isTeam(m)?`<span class="ch2 w">waiting on ${esc(m.wait)}</span>`:""}${isTeam(m)&&m.rem?`<span class="ch2 ${m.rem>=3?"l":""}">reminded ${m.rem}×</span>`:""}${o.note&&lastNote(m)?`<span class="mnote">${esc(lastNote(m))}</span>`:""}</button>${ac}</div>`;
+  return `<div class="mr ${l?"over":""} ${ac?"hasact":""} ${dn?"closed":""}">${selMode&&open(m)?`<button class="mt" data-sel="${esc(m.id)}" aria-pressed="${sel.has(m.id)}" aria-label="Select: ${esc(m.title)}"><span class="sbx ${sel.has(m.id)?"on":""}">${sel.has(m.id)?"✓":""}</span></button>`:`<button class="mt" data-done="${esc(m.id)}" aria-label="${dn?"Reopen":"Mark done"}: ${esc(m.title)}" title="${dn?"Reopen "+esc(code(m)||m.title):"Mark done"}"><span>${dn?"✓":""}</span></button>`}<button class="mb" data-open="${esc(m.id)}">${dn&&code(m)?`<span class="ch2 tcode">${esc(code(m))}</span> `:""}${lead}${esc(m.title)}${m.p==="P1"?'<span class="ch2 p">P1</span>':""}${m.hold?`<span class="ch2 hld">on hold${m.holdWhy?" · "+esc(m.holdWhy):""} · check ${esc(fmtD(m.hold))}</span>`:m.date?`<span class="ch2 ${l?"l":""}">${l?"late ":""}${esc(fmtD(m.date))}</span>`:""}${isTeam(m)&&m.sent===false?'<span class="ch2 s">not sent</span>':""}${o.kind?`<span class="ch2 ${kindOf(m)==="call"?"kc":"ke"}">${kindOf(m)==="call"?"call":"effort"}</span>`:""}${o.area?`<span class="ch2">${esc(m.area)}</span>`:""}${m.book?`<span class="ch2 bk">${esc(m.book)}</span>`:""}${am?`<span class="ch2 a">₹${esc(inr(am))}</span>`:""}${m.wait&&!isTeam(m)?`<span class="ch2 w">waiting on ${esc(m.wait)}</span>`:""}${isTeam(m)&&m.rem?`<span class="ch2 ${m.rem>=3?"l":""}">reminded ${m.rem}×</span>`:""}${o.note&&lastNote(m)?`<span class="mnote">${esc(lastNote(m))}</span>`:""}</button>${ac}</div>`;
 }
 function fsec(cls,label,arr,o){
   if(!arr.length)return `<div class="fs fz"><div class="fsh ${cls}" style="width:100%"><span>${label}</span><i>none</i></div></div>`;
@@ -346,10 +357,10 @@ function msgWrap(){
 }
 function msgPerson(n,kind){
   const x=team().filter(m=>m.with===n).sort(ord);let items,head,foot="Whenever one is done, just reply with its number and “done” (e.g. “"+(x[0]?code(x[0]):"T1")+" done”), or a new date if it needs more time. Thanks!";
-  if(kind==="new"){items=x.filter(m=>m.sent===false);head=hi(n)+" hope you're doing well.\n\n"+(items.length>1?"A few new things for you:":"One new thing for you:")+"\n"}
-  else if(kind==="today"){items=x.filter(m=>m.sent===false||(m.date&&m.date<=T));head=greet()+" "+ji(n)+", hope you're doing well.\n\nThese are lined up with you for today:\n"}
-  else if(kind==="chase"){items=x.filter(m=>m.sent!==false&&m.date&&m.date<=T&&!updToday(m));head=hi(n)+" hope all is well.\n\nJust checking on these – I haven't heard back yet:\n";foot="A quick “done” or a new date for each would really help. Thanks!"}
-  else{items=x.slice().sort((a,b)=>String(a.updated||"").localeCompare(String(b.updated||"")));head=greet()+" "+ji(n)+", hope you're doing well.\n\nHere's everything open with you this week ("+items.length+"):\n";foot="Do share an update on whichever has moved. Thanks!"}
+  if(kind==="new"){items=x.filter(m=>m.sent===false);head=hi(n)+" "+TPL("open")+"\n\n"+(items.length>1?"A few new things for you:":"One new thing for you:")+"\n"}
+  else if(kind==="today"){items=x.filter(m=>m.sent===false||(m.date&&m.date<=T));head=greet()+" "+ji(n)+", "+TPL("open")+"\n\nThese are lined up with you for today:\n"}
+  else if(kind==="chase"){items=x.filter(m=>m.sent!==false&&m.date&&m.date<=T&&!updToday(m));head=hi(n)+" "+TPL("open")+"\n\nJust checking on these – I haven't heard back yet:\n";foot="A quick “done” or a new date for each would really help. Thanks!"}
+  else{items=x.slice().sort((a,b)=>String(a.updated||"").localeCompare(String(b.updated||"")));head=greet()+" "+ji(n)+", "+TPL("open")+"\n\nHere's everything open with you this week ("+items.length+"):\n";foot="Do share an update on whichever has moved. Thanks!"}
   if(!items.length)return {items,txt:""};
   const lines=items.map((m,i)=>`${i+1}. ${what(m)}${m.p==="P1"&&kind!=="week"?" (a bit urgent)":""}${dueTag(m)}${code(m)?" ["+code(m)+"]":""}`);
   return {items,txt:head+"\n"+lines.join("\n\n")+"\n\n"+foot};
@@ -381,7 +392,7 @@ let srchOn=false;
 /* ===== redesign: Today, Clients, People ===== */
 const inr=n=>Math.round(n).toLocaleString("en-IN");
 const amtOf=m=>{if(m.amt)return +m.amt;if(!/money|potential/i.test(m.area||""))return 0;const t=String(m.title||"");let x=t.match(/₹\s?([\d.]+)\s?(lakh|lac|l)\b/i);if(x)return Math.round(+x[1]*100000);x=t.match(/₹\s?([\d,]+)/);if(x)return +x[1].replace(/,/g,"");x=t.match(/\b(\d+(?:\.\d+)?)\s?k\b/i);return x?Math.round(+x[1]*1000):0};
-const isOut=m=>/\b(pay|send|transfer)\b/i.test(m.title)&&!/recover/i.test(m.title);
+const isOut=m=>m.out!==undefined?!!m.out:/\b(pay|send|transfer)\b/i.test(m.title)&&!/recover/i.test(m.title);
 const lakh=n=>n>=100000?"₹"+(n/100000).toFixed(2).replace(/\.?0+$/,"")+" L":"₹"+(n>=1000?(Math.round(n/100)/10)+"K":n);
 const waitL=()=>M.filter(m=>open(m)&&!isTeam(m)&&m.wait);
 function todayBuckets(){
@@ -393,63 +404,80 @@ function todayBuckets(){
   return {first,wait,held,calls:me.filter(m=>!ids.has(m.id)&&kindOf(m)==="call").sort(ord),effort:me.filter(m=>!ids.has(m.id)&&kindOf(m)!=="call").sort(ord)};
 }
 const tsec=(cls,title,arr,o)=>arr.length?`<div class="tsec ${cls}"><div class="tsh"><span>${title}</span><i>${arr.length}</i></div>${arr.map(m=>miniRow(m,o||{area:1})).join("")}</div>`:"";
-let teamOpen=new Set();
 function teamSec(un){
   const all=team();if(!all.length)return "";
   const ppl=[...by(all,m=>m.with)].map(([n,x])=>({n,x:x.sort(ord),lt:x.filter(late).length,td:x.filter(m=>m.date===T).length,ns:x.filter(m=>m.sent===false).length}))
    .sort((a,c)=>c.lt-a.lt||c.td-a.td||c.x.length-a.x.length);
   const lt=ppl.reduce((s,p)=>s+p.lt,0);
-  return `<div class="tsec t"><div class="tsh"><span>Team</span><i>${all.length} open${lt?` · <b style="color:var(--bad)">${lt} late</b>`:""}</i></div>
-   ${ppl.map(p=>{const sx=p.x.filter(m=>m.sent!==false),w=sx.length?mixedLink(p.n,sx):{};return `<details class="tmp" data-tmp="${esc(p.n)}"><summary><span class="tmn"><span class="tmt"><b>${esc(p.n)}</b><span class="tmc"><span class="ch2">${p.x.length}</span>${p.lt?`<span class="ch2 l">${p.lt} late</span>`:""}${p.td?`<span class="ch2 d">${p.td} today</span>`:""}${p.ns?`<span class="ch2 n">${p.ns} not sent</span>`:""}</span></span><span class="tmq">${esc(p.x[0].title)}${p.x[0].date?` · <span class="${late(p.x[0])?"lt":""}">${esc(fmtD(p.x[0].date))}</span>`:""}${p.x.length>1?` <i>+${p.x.length-1} more</i>`:""}</span></span>${sx.length?`<button class="ib gdn" data-gotreply="${esc(p.n)}" title="${esc(p.n)} says done – close tasks" aria-label="${esc(p.n)} says done – close tasks">✓</button>`:""}${w.href?`<a class="ib wa" href="${esc(w.href)}" data-remind="${esc(p.n)}" title="Chase ${esc(p.n)} on WhatsApp" aria-label="Chase ${esc(p.n)} on WhatsApp">${IC.wa}</a>`:""}<span class="ib tmar" aria-hidden="true">▾</span></summary>
+  return `<div class="tsec t"><div class="tsh"><span>With the team</span><span class="rph"><i>${all.length} open${lt?` · <b style="color:var(--bad)">${lt} late</b>`:""}</i>${ccBar()}</span></div>
+   ${ppl.map(p=>{const sx=p.x.filter(m=>m.sent!==false),w=sx.length?mixedLink(p.n,sx):{};const k="P:"+p.n,isO=ccIsOpen(k,p.lt>0||p.ns>0);return `<details class="tmp" data-tmp="${esc(p.n)}" data-tk="${esc(k)}" ${isO?"open":""}><summary><span class="tmn"><span class="tmt"><b>${esc(p.n)}</b><span class="tmc"><span class="ch2">${p.x.length}</span>${p.lt?`<span class="ch2 l">${p.lt} late</span>`:""}${p.td?`<span class="ch2 d">${p.td} today</span>`:""}${p.ns?`<span class="ch2 n">${p.ns} not sent</span>`:""}</span></span><span class="tmq">${esc(p.x[0].title)}${p.x[0].date?` · <span class="${late(p.x[0])?"lt":""}">${esc(fmtD(p.x[0].date))}</span>`:""}${p.x.length>1?` <i>+${p.x.length-1} more</i>`:""}</span></span>${sx.length?`<button class="ib gdn" data-gotreply="${esc(p.n)}" title="${esc(p.n)} says done – close tasks" aria-label="${esc(p.n)} says done – close tasks">✓</button>`:""}${w.href?`<a class="ib wa" href="${esc(w.href)}" data-remind="${esc(p.n)}" title="Chase ${esc(p.n)} on WhatsApp" aria-label="Chase ${esc(p.n)} on WhatsApp">${IC.wa}</a>`:""}<span class="ib tmar" aria-hidden="true">▾</span></summary>
     <div class="tml">${p.x.map(m=>miniRow(m,{})).join("")}</div></details>`}).join("")}
    ${un?`<button class="lat" data-tab="people">${un} new task${un>1?"s":""} not sent yet – open People to send</button>`:""}</div>`;
 }
-let askHold="";
+let askHold="",todayF="all";
+/* Today answers two questions and nothing else: what do I do next, and what is sitting with
+   someone else. One ordered list, split by urgency – never by category, which is what made it
+   read as "some calls, some effort, some team". Category is a filter over the same list, and
+   every list here is complete: nothing is sliced. */
 function vToday(){
-  const b=todayBuckets();
+  const onMe=mine().filter(m=>!m.wait&&!m.hold).sort(ord);
+  const waiting=[...waitL(),...mine().filter(m=>m.hold&&!m.wait)].sort(ord);
+  const ahead=laterL();
   const ev=E.filter(e=>e.date===T).sort((a,c)=>(a.time||"").localeCompare(c.time||""));
-  const tm=team().filter(m=>m.date&&m.date<=T);const byP=[...by(tm,m=>m.with)];
-  const un=team().filter(m=>m.sent===false).length;
-  /* Coming up: one line per thing. Events first; a task only if it is not already on today's list,
-     and not when an entry for the same client sits on the same day. */
-  const up=[],seen=new Set();
-  E.filter(e=>e.date>T&&e.date<=addD(T,14)).forEach(e=>{up.push({d:e.date,t:e.title});seen.add(e.date+"|"+(e.area||""))});
-  laterL().forEach(m=>{const d=m.date;if(d>addD(T,14)||seen.has(d+"|"+m.area))return;seen.add(d+"|"+m.area);up.push({d,t:m.title})});
-  up.sort((a,c)=>a.d.localeCompare(c.d));
-  const my=String(CFG.myph||"").replace(/\D/g,"");
-  const nothing=!b.first.length&&!b.wait.length&&!b.calls.length&&!b.effort.length;
-  const sun=parse(T).getDay()===0;
-  const wk=addD(T,-6),doneW=M.filter(m=>m.status==="done"&&m.updated&&m.updated.slice(0,10)>=wk).length,stl=M.filter(stale).length;
-  const review=`<details class="tsec rv" ${sun?"open":""}><summary><b>Weekly review</b> <span class="hint">${sun?"– it's Sunday, 20 minutes":"– do it on Sunday"}</span></summary>
-   <div class="stats4" style="margin:10px 0"><div><b>${doneW}</b><span>done this week</span></div><div><b style="color:var(--bad)">${M.filter(late).length}</b><span>late</span></div><div><b style="color:var(--warn)">${stl}</b><span>no update 10+ days</span></div><div><b>${team().filter(m=>m.sent===false).length}</b><span>not sent</span></div></div>
-   <ol class="steps"><li>Empty your head into the Add box – everything not yet written down.</li><li>Go through late tasks: new date, hand over, or delete.</li><li>Open People: send what's unsent, remind who's quiet.</li><li>Check Money: chase the two biggest recoveries.</li><li>Look at next week in Calendar.</li></ol>
-   <button class="btn ghost sm" data-tab="all">See all tasks, late and stale</button></details>`;
-  const tp=P.filter(p=>p.date===T&&p.status!=="Posted");
-  const nn=NE.filter(e=>e.src==="auto"&&e.status==="New"&&e.date&&e.date>=T).length,soon=NE.filter(e=>(e.status==="Going"||e.status==="Registered")&&e.date&&e.date>=T&&days(e.date)<=7);
-  const qa="";
-  const grow=`${big3()[0]?big3Block(false):`<button class="lat" data-gonetb3="1" style="margin:0 0 10px;border-color:#B45309;color:#B45309">🎯 Set this week's Big 3 growth moves ›</button>`}${tp.length?`<div class="tsec g3"><div class="tsh"><span>Post today</span><i>${tp.length}</i></div>${tp.map(postRow).join("")}</div>`:""}${nn||soon.length?`<button class="lat" data-gonet="1" style="margin:0 0 10px;border-color:#B45309;color:#B45309">🤝 ${soon.length?"This week: "+soon.map(e=>esc(e.title)+" ("+esc(fmtD(e.date))+")").join(", ")+". ":""}${nn?nn+" new event"+(nn>1?"s":"")+" to review":""} – open Network</button>`:""}`;
-  const rq=remQueue().reduce((n,[,x])=>n+x.length,0);
-  const head=`<div class="tday"><span>${[b.first.length&&b.first.length+" do first",b.calls.length&&b.calls.length+" calls",b.effort.length&&b.effort.length+" effort",un&&un+" to send",rq&&rq+" reminders",ev.length&&ev.length+" on calendar"].filter(Boolean).join(" · ")||"clear day"}</span></div>`;
+  const un=team().filter(m=>m.sent===false).length,rq=remQueue().reduce((n,[,x])=>n+x.length,0);
+  const tmAll=team();
+  const F={all:onMe,call:onMe.filter(m=>kindOf(m)==="call"),effort:onMe.filter(m=>kindOf(m)!=="call"),wait:waiting,ahead};
+  const shown=F[todayF]||onMe;
+  const first=shown.filter(m=>late(m)||m.p==="P1"),then=shown.filter(m=>!(late(m)||m.p==="P1"));
+  const dn=doneTodayN();
+
+  const sub=[onMe.length?onMe.length+" on you":"",first.length?"<b>"+first.length+" to do first</b>":"",
+    waiting.length?waiting.length+" waiting":"",tmAll.length?tmAll.length+" with the team":"",
+    rq?"<b>"+rq+" to chase</b>":"",un?un+" to send":""].filter(Boolean).join(" · ");
+  const head=`<div class="tdh"><h2>${esc(parse(T).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long"}))}</h2>
+    ${dn?`<span class="dn">${dn} done today</span>`:""}
+    <div class="sub" style="flex-basis:100%">${sub||"A clear day."}</div></div>`;
+
+  const chips=[["all","Everything",onMe.length],["call","Calls",F.call.length],["effort","Effort",F.effort.length],
+    ["wait","Waiting",waiting.length],["ahead","Scheduled ahead",ahead.length]];
+  const bar=`<div class="hcs">${chips.map(([k,l,n])=>`<button class="hc ${todayF===k?"on":""}" data-tf="${k}" aria-pressed="${todayF===k}">${l} <small>${n}</small></button>`).join("")}</div>`;
+
+  const lbl={all:"on you",call:"calls on you",effort:"effort on you",wait:"waiting on someone else",ahead:"scheduled for later"}[todayF];
+  const rowo=m=>miniRow(m,{area:1,kind:todayF==="all"||todayF==="wait",note:todayF==="wait"});
+  const body=!shown.length
+    ?`<div class="empty">Nothing ${esc(lbl)} right now.</div>`
+    :`${first.length?`<div class="tsec hot"><div class="tsh"><span>Do first</span><i>${first.length}</i></div>${first.map(rowo).join("")}</div>`:""}
+      ${then.length?`<div class="tsec"><div class="tsh"><span>${first.length?"Then":"On you"}${todayF==="ahead"?" – by date":""}</span><i>${then.length}</i></div>${then.map(rowo).join("")}</div>`:""}`;
+
   const ah=askHold&&M.find(x=>x.id===askHold&&open(x)&&!x.hold);
   const ahb=ah?`<div class="askh"><span>Sent – now waiting on a reply for <b>${esc(ah.title)}</b>?</span><span class="bar" style="margin:0"><button class="btn sm" data-holdq="${esc(ah.id)}|2">Hold 2 days</button><button class="btn ghost sm" data-hold="${esc(ah.id)}">Other…</button><button class="btn ghost sm" data-holdno="1">No</button></span></div>`:"";
   const clrAsk=rpClr&&Date.now()-rpClr<6000;
   const rps=RP.length?`<div class="tsec rpc"><div class="tsh"><span>Replies to check</span><span class="rph"><i>${RP.length}</i>${RP.length>1?`<button class="btn ${clrAsk?"bad":"ghost"} sm" data-rpall="1">${clrAsk?"Clear all "+RP.length+"?":"Clear all"}</button>`:""}</span></div>${RP.map(r=>{const ms=(r.codes||[]).map(byBcode).filter(Boolean),op=rpOpen===r.id;return `<div class="rpi"><div><b>${esc(r.name||r.phone)}</b> <small class="hint">${esc(fmtD((r.at||"").slice(0,10)||T))}</small></div><div class="rpx">“${esc(r.text||(r.media||[]).join(", ")||"(no text)")}”</div>${r.replied?`<div class="rpy">You replied: “${esc(r.replied)}”</div>`:""}<div class="bar" style="margin:6px 0 0">${ms.map(m=>open(m)?`<button class="btn sm" data-rpd="${esc(r.id)}|${esc(m.id)}">✓ ${esc(m.title.slice(0,34))}</button>`:`<span class="ch2">done: ${esc(m.title.slice(0,24))}</span>`).join("")}${r.phone?`<button class="btn ghost sm" data-rpr="${esc(r.id)}" aria-expanded="${op}">${op?"Cancel":"Reply"}</button>`:""}<button class="btn ghost sm" data-rpx="${esc(r.id)}">Clear</button></div>${op?`<div class="rpw"><textarea data-rpt="${esc(r.id)}" rows="2" placeholder="Reply to ${esc(r.name||r.phone)}…" aria-label="Reply to ${esc(r.name||r.phone)}">${esc(rpDraft[r.id]||"")}</textarea><div class="bar" style="margin:6px 0 0"><button class="btn sm" data-rps="${esc(r.id)}">Send</button></div></div>`:""}</div>`}).join("")}</div>`:"";
-  return `${head}${ahb}${rps}${sun?review:""}
+
+  const sun=parse(T).getDay()===0;
+  const wk=addD(T,-6),doneW=M.filter(m=>m.status==="done"&&m.updated&&m.updated.slice(0,10)>=wk).length,stl=M.filter(stale).length;
+  const review=`<details class="tsec rv" ${sun?"open":""}><summary><b>Weekly review</b> <span class="hint">${sun?"– it's Sunday, 20 minutes":"– do it on Sunday"}</span></summary>
+   <div class="stats4" style="margin:10px 0"><div><b>${doneW}</b><span>done this week</span></div><div><b style="color:var(--bad)">${M.filter(late).length}</b><span>late</span></div><div><b style="color:var(--warn)">${stl}</b><span>no update 10+ days</span></div><div><b>${un}</b><span>not sent</span></div></div>
+   <ol class="steps"><li>Empty your head into the + button – everything not yet written down.</li><li>Go through late tasks: new date, hand over, or delete.</li><li>Open People: send what's unsent, remind who's quiet.</li><li>Check Money: chase the two biggest recoveries.</li><li>Look at next week in Calendar.</li></ol>
+   <button class="btn ghost sm" data-tab="all">See all tasks, late and stale</button></details>`;
+  const my=String(CFG.myph||"").replace(/\D/g,"");
+  return `${rps}${ahb}${head}
   ${ev.length?`<div class="agenda" style="margin-bottom:12px">${ev.map(evRow).join("")}</div>`:""}
-  ${tsec("hot","Do first",b.first)}
-  ${tsec("wt","Check today – on hold / waiting",b.wait)}
-  ${tsec("c","Calls",b.calls)}
-  ${tsec("e","Effort",b.effort)}
-  ${nothing?`<div class="empty">Nothing on you right now.</div>`:""}
-  ${b.held.length?`<details class="tsec hd"><summary class="tsh"><span>On hold – not in your hands</span><i>${b.held.length} ›</i></summary>${b.held.map(m=>miniRow(m,{area:1})).join("")}</details>`:""}
+  ${bar}${body}
+  ${remQueue().length?`<button class="lat" data-tab="people" style="margin:0 0 10px;border-color:var(--bad);color:var(--bad)">${remQueue().map(([n,x])=>esc(n)+" ("+x.length+")").join(", ")} – due a reminder, open People</button>`:""}
   ${teamSec(un)}
-  ${remQueue().length?`<button class="lat" data-tab="people" style="margin:-4px 0 10px;border-color:var(--bad);color:var(--bad)">🔔 Reminders due: ${remQueue().map(([n,x])=>esc(n)+" ("+x.length+")").join(", ")} – open People</button>`:""}
-  ${grow}
-  ${up.length?`<div class="tsec"><div class="tsh"><span>Upcoming</span><i>${up.length}</i></div>${up.slice(0,10).map(u=>{const n=days(u.d);return `<div class="cup"><span class="cd2 ${n<=2?"h":n<=7?"w":""}">${n===1?"1 day":n+" days"}</span><span>${esc(u.t)} <small>${esc(fmtW(u.d))}</small></span></div>`}).join("")}</div>`:""}
-  ${sun?"":review}
-  <div class="brf"><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button><span>${doneTodayN()?"✓ "+doneTodayN()+" done today · ":""}Brief to my WhatsApp</span><a class="btn ghost sm" href="${esc(waTo(my,msgBrief()))}">Morning</a><a class="btn ghost sm" href="${esc(waTo(my,msgWrap()))}">Evening wrap</a></div>`;
+  ${review}
+  <div class="brf"><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button><span>Brief to my WhatsApp</span><a class="btn ghost sm" href="${esc(waTo(my,msgBrief()))}">Morning</a><a class="btn ghost sm" href="${esc(waTo(my,msgWrap()))}">Evening wrap</a></div>`;
 }
 let openC=new Set((()=>{try{return JSON.parse(localStorage.getItem("ad.openC")||"[]")}catch(e){return[]}})());
+/* A card is open when it is in openC, or when nothing was said about it and it is hot. "!name" = shut on purpose. */
+const ccSave=()=>{try{localStorage.setItem("ad.openC",JSON.stringify([...openC]))}catch(e){}};
+const ccIsOpen=(k,hot)=>openC.has(k)||(!openC.has("!"+k)&&!!hot);
+const ccToggle=(k,hot)=>{const o=ccIsOpen(k,hot);openC.delete(k);openC.delete("!"+k);if(!o)openC.add(k);else if(hot)openC.add("!"+k);ccSave()};
+const ccKeys=()=>tab==="people"?pplKeys():tab==="today"?[...new Set(team().map(m=>"P:"+m.with))]:BLOCKS().map(b=>b[0]);
+const shrinkAll=()=>{ccKeys().forEach(k=>{openC.delete(k);openC.add("!"+k)});ccSave()};
+const expandAll=()=>{ccKeys().forEach(k=>{openC.delete("!"+k);openC.add(k)});ccSave()};
+const ccBar=()=>`<span class="sectbtn"><button class="btn ghost sm" data-ccall="shrink">Shrink all</button><button class="btn ghost sm" data-ccall="expand">Expand all</button></span>`;
 function clientScore(b){const x=M.filter(m=>open(m)&&inBlock(b,m));return x.filter(m=>m.p==="P1"&&!later(m)).length*3+x.filter(late).length*4+x.filter(m=>!later(m)).length*0.1}
 function ccard(b){
   const n=b[0],x=M.filter(m=>open(m)&&inBlock(b,m));
@@ -457,7 +485,7 @@ function ccard(b){
   const hot=me.filter(m=>m.p==="P1"||late(m)).length+tm.filter(late).length;
   const ev=E.filter(e=>e.area===n&&e.date>=T).sort((a,c)=>a.date.localeCompare(c.date))[0];
   const rec=x.filter(m=>!isOut(m)).reduce((s,m)=>s+amtOf(m),0),pay=x.filter(isOut).reduce((s,m)=>s+amtOf(m),0);
-  const cnt=me.length+wt.length+tm.length,isO=openC.has(n)||(!openC.has("!"+n)&&hot>0);
+  const cnt=me.length+wt.length+tm.length,isO=ccIsOpen(n,hot>0);
   const line=cnt?[me.length?me.length+" on me":"",wt.length?wt.length+" waiting":"",tm.length?tm.length+" with team":"",lt.length?lt.length+" later":""].filter(Boolean).join(" · "):(lt.length?lt.length+" later":"Nothing open");
   const extra=[ev?esc(fmtW(ev.date))+" · "+esc(ev.title):"",rec?(/potential/i.test(n)?lakh(rec)+" in pipeline":lakh(rec)+" to recover"):"",pay?lakh(pay)+" to pay":""].filter(Boolean).join(" · ");
   const byP=[...by(tm,m=>m.with)];
@@ -468,6 +496,7 @@ function ccard(b){
    ${lt.length?`<div class="lat" style="cursor:default">⏳ ${lt.length} later · next ${esc(fmtD(lt.sort((a,c)=>a.date.localeCompare(c.date))[0].date))}</div>`:""}
    <button class="btn ghost sm" data-blk="${esc(n)}" style="margin-top:8px">Full view of ${esc(n)} ›</button></div>`:""}</div>`;
 }
+const BOOKS=()=>AREAS().filter(a=>!/^(money|personal|potential work|growth)$/i.test(String(a).trim()));
 const isMoneyArea=a=>/^(money|potential work|growth)$/i.test(String(a||"").trim());
 const isPipe=m=>/potential/i.test(m.area||"");
 const mSum=a=>a.reduce((s,m)=>s+amtOf(m),0);
@@ -480,8 +509,13 @@ function vMoney(){
   return `<div class="ctot" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b class="r">${lakh(mSum(rec))}</b><span>to recover · ${rec.length}</span></div><div><b>${lakh(mSum(pay))}</b><span>to pay out · ${pay.length}</span></div></div>
   ${mSec("hot","To recover",rec,"Fees and dues to collect – most urgent and biggest first.")}
   ${mSec("","To pay out",pay,"Payments you owe or must pass on.")}
+  ${(()=>{const bk=[...by(all,m=>m.book||"Mine – personal")];if(bk.length<2)return "";
+    return `<div class="tsec"><div class="tsh"><span>Whose money</span><i>${bk.length} book${bk.length>1?"s":""}</i></div>${bk
+      .map(([n,x])=>[n,x.filter(m=>!isOut(m)),x.filter(isOut)])
+      .sort((a,c)=>mSum(c[1])+mSum(c[2])-mSum(a[1])-mSum(a[2]))
+      .map(([n,r,pp])=>`<div class="cup"><span class="cd2">${esc(n)}</span><span>${r.length?lakh(mSum(r))+" to recover":""}${r.length&&pp.length?" · ":""}${pp.length?lakh(mSum(pp))+" to pay out":""}</span></div>`).join("")}</div>`})()}
   ${done.length?`<p class="hint" style="margin:4px 2px">Closed this month: ${done.length} · ${lakh(mSum(done))}</p>`:""}
-  <p class="hint" style="margin:8px 2px">Add from Today with the word “money” and an amount, e.g. “recover ₹40,000 from Explore money”.</p>`;
+  <div class="bar" style="margin:10px 2px 0"><button class="btn sm" data-addmode="money">+ Add money</button><span class="hint">Or tell the WhatsApp bot: “Explore se ₹40,000 audit fee recover karna hai”.</span></div>`;
 }
 /* reminders */
 const since=d=>d?-days(String(d).slice(0,10)):99;
@@ -687,21 +721,24 @@ function nppSheet(p){p=p||{status:"To approach",cat:"Banker"};const isN=!p.id;
 async function goingTo(e){if(!db)return;await write("netev",e.id,{status:"Going"},e);
   if(e.date&&!E.some(x=>x.netId===e.id))await db.collection("events").add({title:e.title,date:e.date,time:"",type:"Meeting",area:"",where:[e.venue,e.city].filter(Boolean).join(", "),notes:(e.why||"")+(e.link?" · "+e.link:""),netId:e.id,updated:new Date().toISOString()});
   toast("Going – added to your Calendar.")}
+const pplKeys=()=>[...new Set([...team().map(m=>m.with),...waitL().map(m=>m.wait)])].filter(Boolean).map(n=>"P:"+n);
+const pplHot=(k)=>{const n=String(k).replace(/^P:/,"");return team().concat(waitL()).some(m=>(m.with===n||m.wait===n)&&(m.sent===false||late(m)||remDue(m)))};
 function vPeople(){
   const names=[...new Set([...team().map(m=>m.with),...waitL().map(m=>m.wait)])];
   const unc=n=>team().filter(m=>m.with===n&&m.sent===false).length,tc=n=>team().filter(m=>m.with===n).length;
   const card=n=>{const x=team().filter(m=>m.with===n),un=x.filter(m=>m.sent===false),pr=x.filter(m=>m.sent!==false),wt=waitL().filter(m=>m.wait===n),p=phone(n);
     const w=un.length?waLink(n,un):null,r=pr.length?mixedLink(n,pr):null;
-    return `<div class="pc"><div class="pch"><span class="av">${esc(n.replace(/^CA /,"").slice(0,1))}</span><span class="pn"><b>${esc(n)}</b><small>${x.length} open${un.length?" · "+un.length+" not sent":""}${x.filter(late).length?" · "+x.filter(late).length+" late":""} · ${esc(remindedAgo(n))}</small></span>
+    const k="P:"+n,isO=ccIsOpen(k,pplHot(k));
+    return `<div class="pc ${isO?"":"calm"}"><div class="pch"><button class="av" data-pc="${esc(k)}" aria-expanded="${isO}" aria-label="${isO?"Shrink":"Expand"} ${esc(n)}">${esc(n.replace(/^CA /,"").slice(0,1))}</button><button class="pn" data-pc="${esc(k)}" aria-expanded="${isO}"><b>${esc(n)} <span class="cv">${isO?"▾":"▸"}</span></b><small>${x.length} open${un.length?" · "+un.length+" not sent":""}${x.filter(late).length?" · "+x.filter(late).length+" late":""} · ${esc(remindedAgo(n))}</small></button>
      ${un.length?(w.href?`<a class="btn wa sm" href="${esc(w.href)}" data-sentall="${esc(n)}">Send ${un.length}</a>`:`<button class="btn ghost sm" data-copyall="${esc(n)}">Copy ${un.length}</button>`):""}${r&&r.href?`<a class="btn ghost sm" href="${esc(r.href)}" data-remind="${esc(n)}">Remind</a>`:""}${pr.length?`<button class="btn ghost sm" data-gotreply="${esc(n)}">✓ Got reply</button>`:""}</div>
-     ${pr.length?`<div class="rinfo"><span>🔔 ${esc(remindedAgo(n))}${remHist(n).length?" · "+remHist(n).length+" reminder"+(remHist(n).length>1?"s":"")+" so far":""} · next ${esc(nextRem(n))}</span><span class="cadb"><button data-cad="${esc(n)}|${({1:2,2:3,3:7,7:1})[cad(n)]||2}" title="Tap to change how often">every ${cad(n)}d ↻</button></span>${remHist(n).length?`<small>History: ${remHist(n).slice(0,6).map(d=>esc(fmtD(d))).join(", ")}</small>`:""}</div>`:""}
+     ${!isO?"":`${pr.length?`<div class="rinfo"><span>🔔 ${esc(remindedAgo(n))}${remHist(n).length?" · "+remHist(n).length+" reminder"+(remHist(n).length>1?"s":"")+" so far":""} · next ${esc(nextRem(n))}</span><span class="cadb"><button data-cad="${esc(n)}|${({1:2,2:3,3:7,7:1})[cad(n)]||2}" title="Tap to change how often">every ${cad(n)}d ↻</button></span>${remHist(n).length?`<small>History: ${remHist(n).slice(0,6).map(d=>esc(fmtD(d))).join(", ")}</small>`:""}</div>`:""}
      ${wt.length?`<div class="tsh w"><span>You're waiting on ${esc(n)}</span><i>${wt.length}</i></div>${wt.map(m=>miniRow(m,{area:1,note:1})).join("")}`:""}
      ${x.length?`<div class="tsh t"><span>Tasks with ${esc(n)}</span><i>${x.length}</i></div>${x.sort((a,c)=>(a.sent===false?0:1)-(c.sent===false?0:1)||ord(a,c)).map(m=>miniRow(m,{area:1,note:1})).join("")}`:""}
      ${(()=>{const dn=M.filter(m=>m.status==="done"&&m.with===n).sort((a,c)=>String(c.updated||"").localeCompare(String(a.updated||""))).slice(0,3);
        return dn.length?`<div class="tsh"><span>Recently done</span><i>${M.filter(m=>m.status==="done"&&m.with===n).length}</i></div>${dn.map(m=>miniRow(m,{area:1,note:1})).join("")}`:""})()}
-     ${p?"":`<div style="display:flex;gap:6px;align-items:center;margin-top:8px"><input data-ph="${esc(n)}" inputmode="numeric" placeholder="WhatsApp number – 91XXXXXXXXXX" style="max-width:260px" aria-label="WhatsApp number for ${esc(n)}"><button class="btn sm" data-saveph="${esc(n)}">Save</button></div>`}</div>`};
+     ${p?"":`<div style="display:flex;gap:6px;align-items:center;margin-top:8px"><input data-ph="${esc(n)}" inputmode="numeric" placeholder="WhatsApp number – 91XXXXXXXXXX" style="max-width:260px" aria-label="WhatsApp number for ${esc(n)}"><button class="btn sm" data-saveph="${esc(n)}">Save</button></div>`}`}</div>`};
   const my=String(CFG.myph||"").replace(/\D/g,"");
-  return `${remPanel()}<div class="bar" style="justify-content:flex-end"><button class="btn ghost sm" data-st="done">Done tasks${(()=>{const k=M.filter(m=>m.status==="done").length;return k?` · ${k}`:""})()}</button><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button></div>${names.length?names.sort((a,c)=>unc(c)-unc(a)||tc(c)-tc(a)).map(card).join(""):'<div class="empty">Nobody owes you anything right now. Give a task on Today with “Name: …”.</div>'}
+  return `${remPanel()}<div class="bar" style="justify-content:flex-end">${ccBar()}<button class="btn ghost sm" data-st="done">Done tasks${(()=>{const k=M.filter(m=>m.status==="done").length;return k?` · ${k}`:""})()}</button><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button></div>${names.length?names.sort((a,c)=>unc(c)-unc(a)||tc(c)-tc(a)).map(card).join(""):'<div class="empty">Nobody owes you anything right now. Give a task on Today with “Name: …”.</div>'}
   <div class="pc" style="border-left-color:var(--accent)"><div class="pch"><span class="pn"><b>Your own briefs</b><small>${my?"opens your own chat":"add your number to open your own chat"}</small></span></div>
    <div class="bar" style="margin:8px 0 0"><a class="btn wa sm" href="${esc(waTo(my,msgBrief()))}">${IC.wa} Morning brief</a><a class="btn wa sm" href="${esc(waTo(my,msgWrap()))}">${IC.wa} Evening wrap</a><button class="btn ghost sm" data-tab="msg">All message types</button></div>
    ${my?"":`<div style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="myph" inputmode="numeric" placeholder="Your number – 91XXXXXXXXXX" style="max-width:240px" aria-label="Your WhatsApp number"><button class="btn sm" id="saveMy">Save</button></div>`}</div>`;
@@ -767,7 +804,7 @@ function homeBody(){
   <div class="sect">People</div><div class="tiles">${B.filter(b=>b[1]==="person").map(tile).join("")}<button class="newtile" data-newblock="person">+ New person block</button></div></div>`;
   const biz=B.filter(b=>b[1]==="biz"&&!isMoneyArea(b[0])).map(b=>[b,clientScore(b)]).sort((a,c)=>c[1]-a[1]).map(x=>x[0]);
   const all=M.filter(open);const rec=all.filter(m=>!isOut(m)&&/money/i.test(m.area)).reduce((s,m)=>s+amtOf(m),0),pay=all.filter(isOut).reduce((s,m)=>s+amtOf(m),0),pipe=all.filter(m=>/potential/i.test(m.area)).reduce((s,m)=>s+amtOf(m),0);
-  return `<div class="sect sectrow" style="margin-top:0"><span>By urgency</span>${eb}</div>
+  return `<div class="sect sectrow" style="margin-top:0"><span>By urgency</span>${ccBar()}${eb}</div>
   <div class="ccs">${biz.map(ccard).join("")}</div><button class="newtile" style="min-height:56px;width:100%;margin-top:10px" data-newblock="biz">+ New client / business</button>`;
 }
 function moveBlock(name,to){
@@ -794,7 +831,7 @@ function vBlock(b){
   const un=q.tm.filter(m=>m.sent===false),pr=q.tm.filter(m=>m.sent!==false);const rem=isP&&pr.length?mixedLink(n,pr):null;
   const meAll=q.mc.concat(q.me);
   const agenda="To discuss with "+n+" – "+fmtD(T)+"\n"+meAll.sort(ord).map((m,i)=>(i+1)+". "+m.title+(m.next?" → "+m.next:"")).join("\n");
-  return `<div class="bhead"><button class="btn ghost sm" data-blk="">← All blocks</button><h2 style="margin:0;flex:1">${esc(n)}</h2>
+  return `<div class="bhead"><button class="btn ghost sm" data-blk="">← Board</button><h2 style="margin:0;flex:1">${esc(n)}</h2>
    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="hint">${o.length} open · ${o.filter(late).length} late</span>${isP&&ph?`<a class="btn ghost sm" href="https://wa.me/${ph}">Open chat</a>`:""}</div></div>
   ${ev.length?`<div class="agenda" style="margin-bottom:12px">${ev.map(evRow).join("")}</div>`:""}
   <div class="mx">
@@ -808,6 +845,10 @@ function vBlock(b){
   ${hold.length?`<div class="grp"><span>On hold · ${hold.length}</span></div>${list(hold,{kind:1})}`:""}
   ${recent.length?`<details class="more"><summary>Recently done · ${recent.length}</summary><div style="margin-top:8px">${list(recent,{nostale:1})}</div></details>`:""}`;
 }
+// ponytail: the quick-add line and the "Several at once" (Organize) block were removed from this sheet,
+// so parseQuick / qPreview / qAdd / prompt / organize / renderReview / addAll / toggleMic and the dictation
+// hook are now unreachable. Left in place so the Organize brain can be put back behind a button; delete them
+// (and the #qq2 / #cap / #org / #addAll / #discard listeners and the renderReview() call in render()) if not.
 let addMode="task";
 function addSheet(mode){
   if(mode)addMode=mode;
@@ -817,35 +858,53 @@ function addSheet(mode){
   const opts=isP?(TEAM.includes(b[0])?[["to:"+b[0],"Task for "+b[0]],["disc","Me – call / discuss with "+b[0]],["me-effort","Me – effort"]]:[["disc","Me – call / discuss with "+b[0]],["me-effort","Me – effort"]])
     :[["me-call","Me – call / coordinate"],["me-effort","Me – effort"],...TEAM.map(t=>["to:"+t,"Task for "+t])];
   const nh=new Date();nh.setMinutes(0);nh.setHours(nh.getHours()+1);const tdef=pad(nh.getHours())+":00";
-  const head=`<div class="shd"><div class="tog" style="flex:1;max-width:320px"><button type="button" data-addmode="task" aria-pressed="${addMode==="task"}">Task</button><button type="button" data-addmode="rem" aria-pressed="${addMode==="rem"}">Reminder</button></div><button type="button" class="btn ghost sm" data-close>Close</button></div>
+  const ddef=tab==="calendar"&&calD?calD:"";  /* the day you tapped on the calendar */
+  const head=`<div class="shd"><div class="tog" style="flex:1;max-width:320px"><button type="button" data-addmode="task" aria-pressed="${addMode==="task"}">Task</button><button type="button" data-addmode="rem" aria-pressed="${addMode==="rem"}">Reminder</button><button type="button" data-addmode="money" aria-pressed="${addMode==="money"}">Money</button></div><button type="button" class="btn ghost sm" data-close>Close</button></div>
    ${b?`<p class="hint" style="margin:-2px 2px 8px">In ${esc(b[0])}</p>`:""}`;
-  const quick=b?"":`<div class="qadd" style="margin-bottom:4px"><input id="qq2" placeholder="Type it as you'd say it" aria-label="Quick add" autocomplete="off"><button class="btn sm" id="qq2go" type="button">Add</button></div><p class="qprev" id="qq2p">${esc(qPreview(null))}</p>
-   <p class="hint" style="margin:0 2px 10px">e.g. “Shalu: P&amp;L by Fri” · “ask Areeb for data” · “call Patel urgent”</p>
-   <div class="hint" style="text-align:center;margin:0 0 8px;font-size:12px">— or fill in details —</div>`;
-  const taskForm=quick+`<form id="qadd" data-person="${esc(isP?b[0]:"")}">
+  const taskForm=`<form id="qadd" data-person="${esc(isP?b[0]:"")}">
     <input type="text" id="qa_t" placeholder="What needs to happen?" aria-label="Task">
     <div class="two" style="margin-top:8px"><select id="qa_w" aria-label="Whose">${opts.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select>
      <select id="qa_a" aria-label="Area">${AREAS().map(a=>`<option ${a===areaDef?"selected":""}>${esc(a)}</option>`).join("")}</select></div>
-    <div class="two" style="margin-top:8px"><input type="date" id="qa_d" aria-label="Date"><select id="qa_p" aria-label="Priority"><option>P2</option><option value="P1">P1 – urgent</option></select></div>
+    <div class="two" style="margin-top:8px"><input type="date" id="qa_d" value="${ddef}" aria-label="Date"><select id="qa_p" aria-label="Priority"><option>P2</option><option value="P1">P1 – urgent</option></select></div>
     <div class="acts" style="margin-top:10px"><span></span><button class="btn" type="submit">Add task</button></div>
-   </form>
-   <details class="more" ${props.length?"open":""}><summary>Several at once – type or dictate, Claude sorts them</summary>
-    <textarea id="cap" style="margin-top:8px" placeholder="call Areeb for GST registration and fee&#10;Praveen to file Minenii TDS refund by Friday – urgent&#10;review ED rejoinder&#10;hearing KST Bulandshahr 3 Dec 11am"></textarea>
-    <div class="caprow"><span class="hint">${sample?"Claude decides: mine or team's, call or effort, and the block. You check before it's added.":"Sorted with simple rules – you check before it's added."}</span>
-     <div style="display:flex;gap:8px"><button class="btn ghost sm mic" id="mic" ${dict?"":"hidden"} aria-pressed="${listening}">${listening?"Stop":"Speak"}</button><button class="btn" id="org">Organize</button></div></div>
-    <div class="review" id="review"></div></details>`;
+   </form>`;
   const remForm=`<form id="radd">
     <input type="text" id="r_t" placeholder="Remind me to… / hearing / visit / meeting" aria-label="Reminder">
-    <div class="two" style="margin-top:8px"><input type="date" id="r_d" value="${T}" aria-label="Date"><input type="time" id="r_tm" value="${tdef}" aria-label="Time"></div>
+    <div class="two" style="margin-top:8px"><input type="date" id="r_d" value="${ddef||T}" aria-label="Date"><input type="time" id="r_tm" value="${tdef}" aria-label="Time"></div>
     <div class="quick">${[["In 1 hour","h1"],["Tomorrow 10 am","t10"],["Monday 10 am","m10"]].map(([t,k])=>`<button type="button" data-rq="${k}">${t}</button>`).join("")}</div>
     <div class="two" style="margin-top:8px"><select id="r_type" aria-label="Type">${ETYPES.map(t=>`<option>${esc(t)}</option>`).join("")}</select>
      <select id="r_a" aria-label="Area"><option value=""></option>${AREAS().map(a=>`<option ${a===(b&&b[1]==="biz"?b[0]:"")?"selected":""}>${esc(a)}</option>`).join("")}</select></div>
     <input id="r_n" placeholder="Notes or place (optional)" style="margin-top:8px">
     <p class="hint" style="margin:8px 2px 0">Saved reminders show on the home screen and in Calendar. “Save + phone alert” also adds it to Google Calendar so your phone rings at that time.</p>
     <div class="acts"><button class="btn ghost" type="submit">Save</button><a class="btn" id="rAlert" href="#">Save + phone alert</a></div></form>`;
-  sheet.innerHTML=`<div class="card">${head}${addMode==="task"?taskForm:remForm}</div>`;
-  sheet.hidden=false;if(addMode==="task")renderReview();
-  setTimeout(()=>{const t=$(addMode==="task"?($("#qq2")?"#qq2":"#qa_t"):"#r_t");if(t&&!props.length)t.focus()},50);
+  const moneyForm=`<form id="madd">
+    <div class="two" style="margin-top:0"><div><span class="lbl" style="margin-top:0">Which way</span></div><div><label class="lbl" for="m_book" style="margin-top:0">Whose money</label></div></div>
+    <div class="two"><div class="tog" id="m_dir"><button type="button" data-v="in" aria-pressed="true">To recover</button><button type="button" data-v="out" aria-pressed="false">To pay out</button></div>
+     <select id="m_book" aria-label="Whose money"><option value="">Mine – personal</option>${BOOKS().map(a=>`<option>${esc(a)}</option>`).join("")}</select></div>
+    <div class="two" style="margin-top:8px"><div><label class="lbl" for="m_who">Who</label><input id="m_who" placeholder="e.g. Explore, Himanshu" autocomplete="off" aria-label="Party"></div>
+     <div><label class="lbl" for="m_amt">Amount (₹)</label><input id="m_amt" inputmode="numeric" placeholder="e.g. 40000" aria-label="Amount"></div></div>
+    <label class="lbl" for="m_for">What for (optional)</label><input id="m_for" placeholder="e.g. audit fee, site advance" aria-label="What for">
+    <div class="two" style="margin-top:8px"><div><label class="lbl" for="m_d">Chase by (optional)</label><input type="date" id="m_d" value="${ddef}" aria-label="Date"></div>
+     <div><label class="lbl" for="m_p">Priority</label><select id="m_p" aria-label="Priority"><option>P2</option><option value="P1">P1 – urgent</option></select></div></div>
+    <p class="hint" style="margin:8px 2px 0">Goes straight to the Money tab – under <b>To recover</b> or <b>To pay out</b>, biggest and most urgent first.</p>
+    <div class="acts"><span></span><button class="btn" type="submit">Add to Money</button></div></form>`;
+  sheet.innerHTML=`<div class="card">${head}${addMode==="money"?moneyForm:addMode==="rem"?remForm:taskForm}</div>`;
+  sheet.hidden=false;
+  if(addMode==="money")$("#m_dir").onclick=e=>{const x=e.target.closest("[data-v]");if(x)$("#m_dir").querySelectorAll("button").forEach(y=>y.setAttribute("aria-pressed",y===x))};
+  setTimeout(()=>{const t=$({task:"#qa_t",rem:"#r_t",money:"#m_who"}[addMode]);if(t)t.focus()},50);
+}
+async function saveMoney(){
+  const g=id=>$("#"+id).value.trim();
+  const who=g("m_who"),amt=Math.round(+g("m_amt").replace(/[^0-9.]/g,""))||0;
+  if(!who){$("#m_who").focus();return false}
+  if(!amt){toast("How much?");$("#m_amt").focus();return false}
+  const out=$("#m_dir [aria-pressed=true]").dataset.v==="out",what=g("m_for"),book=g("m_book");
+  const v={title:((out?"Pay ":"Recover from ")+who+(what?" – "+what:"")).slice(0,140),
+    next:(out?"Pay ₹"+inr(amt)+" to ":"Collect ₹"+inr(amt)+" from ")+who+(what?" – "+what:""),
+    area:AREAS().includes("Money")?"Money":AREAS()[0],amt,out,book,with:"Ankit",kind:"call",sent:true,
+    contact:who,date:g("m_d"),p:g("m_p"),recur:"",status:"open",notes:fmtD(T)+": added",updated:new Date().toISOString()};
+  if(!db){toast("Saving needs you signed in to claude.ai.");return false}
+  try{await db.collection("matters").add(v);toast((out?"To pay out: ":"To recover: ")+lakh(amt)+" · "+who+(book?" ("+book+")":"")+".");return true}catch(e){fail(e);return false}
 }
 async function saveReminder(){
   const g=id=>$("#"+id).value.trim();const t=g("r_t");if(!t){$("#r_t").focus();return null}
@@ -935,39 +994,42 @@ function vTeam(){
    return `<div class="panel pcard"><div class="phd"><div><h3 style="font-size:18px">${esc(n)}</h3><small>${esc(remindedAgo(n))}</small></div><div style="display:flex;gap:6px">${sendAllHdr(n,un)}${remindBtn(n)}</div></div>
    ${un.length?`<div class="grp"><span>Not sent · ${un.length}</span></div>${list(un,{kind:1,area:1,send:1})}`:""}
    ${s.length?`<div class="grp"><span>In progress · ${s.length}</span></div>${list(s,{kind:1,area:1})}`:""}</div>`}).join("")||'<div class="empty">Nothing with the team. Write “Praveen to …” in the box above.</div>'}</div>
-  <details class="more panel"><summary>WhatsApp numbers and bot</summary>
-   <div class="seg" style="margin:10px 0"><button data-via="bot" aria-pressed="${CFG.via!=="direct"}">New tasks through my bot</button><button data-via="direct" aria-pressed="${CFG.via==="direct"}">New tasks straight to the person</button></div>
-   <p class="hint" style="margin:0 0 8px">Reminders always go straight to the person, so the bot doesn't read them as new tasks.</p>
-   <label class="lbl" for="botNo">Bot number</label><input id="botNo" inputmode="numeric" placeholder="91XXXXXXXXXX" value="${esc(CFG.bot||"")}" style="max-width:240px">
-   <div class="phones" style="margin-top:10px">${TEAM.map(n=>`<label>${esc(n)}<input inputmode="numeric" data-ph="${esc(n)}" value="${esc(ph[n]||"")}" placeholder="91XXXXXXXXXX"></label>`).join("")}</div>
-   <div class="bar" style="margin-top:10px"><button class="btn sm" id="saveNums">Save</button><span class="hint">Without a bot number, new tasks go straight to the person.</span></div></details>`;
+  <div class="bar"><button class="btn ghost sm" data-tab="setup">Numbers, chasing and message wording ›</button></div>`;
 }
 function vCal(){
   if(!calM)calM=T.slice(0,7);if(!calD)calD=T;
   const first=parse(calM+"-01");const start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
   const evOn=d=>E.filter(e=>e.date===d).sort((a,b)=>(a.time||"").localeCompare(b.time||""));
-  const tkOn=d=>[]; /* calendar shows visits, hearings, meetings and reminders only */
+  const dueOn=d=>M.filter(m=>open(m)&&m.date===d);
+  const tkOn=d=>dueOn(d).filter(m=>!isMoneyArea(m.area));
+  const moOn=d=>dueOn(d).filter(m=>isMoneyArea(m.area));
   const ecls=e=>/hear|court|case/i.test(e.type+" "+e.title)?"hr":/visit|session|meet/i.test(e.type+" "+e.title)?"vi":"";
   let cells="";for(let i=0;i<42;i++){const x=new Date(start);x.setDate(start.getDate()+i);const d=iso(x);
     if(i>=35&&d.slice(0,7)!==calM)break;
-    const ev=evOn(d),tk=tkOn(d);const items=[...ev.map(e=>`<span class="cch ${ecls(e)}">${e.time?esc(e.time)+" ":""}${esc(e.title)}</span>`),...tk.map(m=>`<span class="cch tk ${late(m)?"l":""}">${esc(m.title)}</span>`)];
-    cells+=`<button class="cd ${x.getDay()===0?"su":""} ${d.slice(0,7)!==calM?"out":""} ${d===T?"today":""} ${d===calD?"pick":""}" data-cald="${d}" aria-label="${esc(fmtW(d))}: ${ev.length} entries, ${tk.length} tasks"><span class="n">${x.getDate()}</span>${items.slice(0,3).join("")}${items.length>3?`<span class="cmore">+${items.length-3}</span>`:""}</button>`}
+    const ev=evOn(d),tk=tkOn(d),mo=moOn(d);const items=[...ev.map(e=>`<span class="cch ${ecls(e)}">${e.time?esc(e.time)+" ":""}${esc(e.title)}</span>`),...tk.map(m=>`<span class="cch tk ${late(m)?"l":""}">${esc(m.title)}</span>`),...mo.map(m=>`<span class="cch mn ${late(m)?"l":""}">${esc(lakh(amtOf(m)))} ${esc(m.contact||m.title)}</span>`)];
+    cells+=`<button class="cd ${x.getDay()===0?"su":""} ${d.slice(0,7)!==calM?"out":""} ${d===T?"today":""} ${d===calD?"pick":""}" data-cald="${d}" aria-label="${esc(fmtW(d))}: ${tk.length} tasks, ${ev.length} reminders, ${mo.length} money"><span class="n">${x.getDate()}</span>${items.slice(0,3).join("")}${items.length>3?`<span class="cmore">+${items.length-3}</span>`:""}</button>`}
   const mName=first.toLocaleDateString("en-IN",{month:"long",year:"numeric"});
-  const dev=evOn(calD),dtk=tkOn(calD).sort(ord);const dl=[];
-  const day=`<div class="panel dayp" id="dayp"><div class="phd"><div><h3>${esc(fmtW(calD))}</h3><small>${esc(rel(calD))}</small></div><button class="btn sm" data-addmode="rem">+ Reminder</button></div>
+  const dev=evOn(calD),dtk=tkOn(calD).sort(ord),dmo=mSrt(moOn(calD));
+  const dl=calD<=T?M.filter(m=>open(m)&&late(m)&&m.date<calD).sort(ord):[];
+  const day=`<div class="panel dayp" id="dayp"><div class="phd"><div><h3>${esc(fmtW(calD))}</h3><small>${esc(rel(calD))}</small></div>
+    <div class="bar" style="margin:0"><button class="btn ghost sm" data-addmode="task">+ Task</button><button class="btn ghost sm" data-addmode="rem">+ Reminder</button><button class="btn ghost sm" data-addmode="money">+ Money</button></div></div>
+   ${dtk.length?`<div class="grp" style="margin-top:4px"><span>Tasks · ${dtk.length}</span></div><div class="dxl" style="max-height:none">${dtk.map(m=>miniRow(m,{who:isTeam(m),area:1})).join("")}</div>`:'<div class="grp" style="margin-top:4px"><span>Tasks · 0</span></div><div class="hint" style="margin:0 2px 6px">No task due.</div>'}
+   <div class="grp" style="margin-top:10px"><span>Reminders · ${dev.length}</span></div>
    ${dev.length?`<div class="agenda">${dev.map(evRow).join("")}</div>`:'<div class="hint" style="margin:0 2px 6px">Nothing scheduled.</div>'}
-   ${dtk.length?`<div class="grp" style="margin-top:10px"><span>Tasks due · ${dtk.length}</span></div><div class="dxl" style="max-height:none">${dtk.map(m=>miniRow(m,{who:isTeam(m),area:1})).join("")}</div>`:""}
-   ${dl.length?`<details class="more" style="margin-top:10px"><summary>Also overdue · ${dl.length}</summary><div class="dxl" style="max-height:none;margin-top:6px">${dl.sort(ord).map(m=>miniRow(m,{area:1})).join("")}</div></details>`:""}</div>`;
-  const wk=[];for(let k=0;k<7;k++){const d=addD(T,k);const ev=evOn(d),tk=tkOn(d);
-    const c=tk.filter(m=>!isTeam(m)&&m.kind==="call").length,f=tk.filter(m=>!isTeam(m)&&m.kind!=="call").length,t=tk.filter(isTeam).length;
-    wk.push(`<button class="wr ${d===T?"today":""}" data-cald="${d}"><span class="dd">${esc(fmtW(d).split(",")[0])} ${parse(d).getDate()}<small>${esc(rel(d))}</small></span><span class="ee ${ev.length?"":"no"}">${ev.length?ev.map(e=>(e.time?e.time+" ":"")+e.title).map(esc).join(" · "):tk.length?esc(tk.slice(0,2).map(m=>m.title).join(" · ")):"Free"}</span><span class="cc3">${c?`<span style="color:var(--call)">${c}C</span>`:""}${f?`<span style="color:var(--effort)">${f}E</span>`:""}${t?`<span style="color:var(--team)">${t}T</span>`:""}</span></button>`)}
+   <div class="grp" style="margin-top:10px"><span>Money · ${dmo.length}${dmo.length?" · "+lakh(mSum(dmo)):""}</span></div>
+   ${dmo.length?`<div class="dxl" style="max-height:none">${dmo.map(m=>miniRow(m,{lead:1})).join("")}</div>`:'<div class="hint" style="margin:0 2px 6px">Nothing to collect or pay.</div>'}
+   ${dl.length?`<details class="more" style="margin-top:10px"><summary>Also overdue · ${dl.length}</summary><div class="dxl" style="max-height:none;margin-top:6px">${dl.map(m=>miniRow(m,{area:1})).join("")}</div></details>`:""}</div>`;
+  const wk=[];for(let k=0;k<7;k++){const d=addD(T,k);const ev=evOn(d),tk=tkOn(d),mo=moOn(d);
+    const line=[...tk.slice(0,2).map(m=>m.title),...ev.map(e=>(e.time?e.time+" ":"")+e.title),...mo.slice(0,2).map(m=>m.title)];
+    wk.push(`<button class="wr ${d===T?"today":""} ${d===calD?"pick":""}" data-cald="${d}"><span class="dd">${esc(fmtW(d).split(",")[0])} ${parse(d).getDate()}<small>${esc(rel(d))}</small></span><span class="ee ${line.length?"":"no"}">${line.length?esc(line.slice(0,3).join(" · ")):"Free"}</span><span class="cc3">${tk.length?`<span style="color:var(--effort)">${tk.length}T</span>`:""}${ev.length?`<span style="color:var(--call)">${ev.length}R</span>`:""}${mo.length?`<span style="color:var(--team)">${lakh(mSum(mo))}</span>`:""}</span></button>`)}
   const wE=E.filter(e=>e.date>=T&&e.date<=addD(T,6)).length,wT=M.filter(m=>open(m)&&m.date&&m.date>=T&&m.date<=addD(T,6));
+  const wTk=wT.filter(m=>!isMoneyArea(m.area)),wMo=wT.filter(m=>isMoneyArea(m.area));
   const past=E.filter(e=>e.date<T).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,15);
   return `<div class="cal"><div class="calh"><button data-calm="-1" aria-label="Previous month">‹</button><b>${esc(mName)}</b><button data-calm="1" aria-label="Next month">›</button><span class="sp"></span><button data-calm="t" style="padding:0 10px;font-size:14px">Today</button><button data-addmode="rem" aria-label="Add reminder">+</button></div>
    <div class="cg">${["M","T","W","T","F","S","S"].map((w,i)=>`<div class="wd ${i===6?"su":""}">${w}</div>`).join("")}${cells}</div>
-   <p class="hint" style="margin:8px 2px 0">Visits, hearings, meetings and reminders. Tap a day for details; tasks live in Today and Clients.</p></div>
+   <p class="hint" style="margin:8px 2px 0">Tasks, reminders and money, by the day they are due. Tap a day for the three lists below.</p></div>
   <div class="cols" style="align-items:start">${day}
-   <div class="panel"><div class="phd"><div><h3>Next 7 days</h3><small>${wE} entr${wE===1?"y":"ies"}</small></div></div><div class="wk">${wk.join("")}</div></div></div>
+   <div class="panel"><div class="phd"><div><h3>Next 7 days</h3><small>${wTk.length} task${wTk.length===1?"":"s"} · ${wE} reminder${wE===1?"":"s"}${wMo.length?" · "+lakh(mSum(wMo))+" money":""}</small></div></div><div class="wk">${wk.join("")}</div></div></div>
   ${past.length?`<details class="more"><summary>Past entries</summary><div class="agenda" style="margin-top:8px">${past.map(evRow).join("")}</div></details>`:""}`;
 }
 function vAll(){
@@ -982,15 +1044,80 @@ function vAll(){
    <div class="seg">${[["open","Open"],["late","Late"],["stale","Stale"],["hold","On hold"],["done","Done"],["all","All"]].map(([k,v])=>`<button data-st="${k}" aria-pressed="${allF.st===k}">${v}</button>`).join("")}</div></div>
   ${allF.st==="done"?`<div class="bar"><input id="rpcode" placeholder="Task code – T120" style="max-width:160px" aria-label="Task code to reopen"><button class="btn sm" id="rpdo">Reopen</button><span class="hint">${x.length} done · or tap the ✓ on any row to put it back.</span></div>`:""}
   <div class="panel">${grouped(x,m=>m.area,{kind:1,who:1,none:"No tasks match."},AREAS())}</div>
-  <div class="bar"><input id="newArea" placeholder="Add an area, e.g. Ikla land" style="max-width:260px"><button class="btn ghost sm" id="addArea">Add area</button></div>`;
+  <div class="bar"><button class="btn ghost sm" data-tab="setup">Add or remove an area in Setup ›</button></div>`;
+}
+/* ===== Setup: the things you change, in one place instead of five ===== */
+function vSetup(){
+  const my=String(CFG.myph||"").replace(/\D/g,""),bot=String(CFG.bot||"").replace(/\D/g,"");
+  const ph=CFG.phones||{};
+  const people=[...new Set([...TEAM,...Object.keys(ph)])];
+  const noNum=people.filter(n=>!ph[n]&&team().some(m=>m.with===n));
+  const sample=team().filter(m=>m.sent!==false)[0]||team()[0]||mine()[0];
+  const who=sample?(isTeam(sample)?sample.with:"Praveen"):"Praveen";
+  const preview=sample?waLink(who,[sample]).txt:fill("greet",{name:who})+" "+TPL("open");
+
+  const num=(id,label,val,hint)=>`<div><label class="lbl" for="${id}">${label}</label>
+    <input id="${id}" inputmode="numeric" value="${esc(val)}" placeholder="91XXXXXXXXXX" aria-label="${label}">
+    ${hint?`<p class="hint" style="margin:4px 2px 0">${hint}</p>`:""}</div>`;
+
+  return `<div class="stp">
+  <section class="panel stpc">
+    <div class="phd"><div><h3>Your numbers</h3><small>where Desk sends from, and where your own briefs go</small></div></div>
+    <div class="two">${num("st_my","Your WhatsApp number",my,"Your morning brief and evening wrap open in your own chat.")}
+     ${num("st_bot","Your bot number",bot,"Leave it empty to send new tasks straight to the person.")}</div>
+    <span class="lbl">New tasks go out</span>
+    <div class="seg">${[["bot","Through my bot"],["direct","Straight to the person"]].map(([k,l])=>`<button data-via="${k}" aria-pressed="${k==="direct"?CFG.via==="direct":CFG.via!=="direct"}">${l}</button>`).join("")}</div>
+    <p class="hint" style="margin:8px 2px 0">Reminders always go straight to the person, so the bot never reads one as a new task.</p>
+    <div class="acts"><span></span><button class="btn" id="st_saveown">Save numbers</button></div>
+  </section>
+
+  <section class="panel stpc">
+    <div class="phd"><div><h3>Your team</h3><small>a number to reach each person, and how often to chase</small></div>
+      ${noNum.length?`<span class="ch2 l">${noNum.length} without a number</span>`:""}</div>
+    <div class="stpt">${people.map(n=>{const k=team().filter(m=>m.with===n).length;return `<div class="stpr">
+      <span class="stpn"><b>${esc(n)}</b><small>${k?k+" open":"nothing open"}${ph[n]?"":" · no number"}</small></span>
+      <input inputmode="numeric" data-ph="${esc(n)}" value="${esc(ph[n]||"")}" placeholder="91XXXXXXXXXX" aria-label="WhatsApp number for ${esc(n)}">
+      <button class="btn ghost sm" data-cad="${esc(n)}|${({1:2,2:3,3:7,7:1})[cad(n)]||2}" title="Tap to change">chase every ${cad(n)}d</button>
+    </div>`}).join("")}</div>
+    <div class="acts"><span></span><button class="btn" id="st_savenums">Save numbers</button></div>
+  </section>
+
+  <section class="panel stpc">
+    <div class="phd"><div><h3>Message wording</h3><small>every WhatsApp message Desk writes is built from these lines</small></div>
+      <button class="btn ghost sm" id="st_tplreset">Reset to default</button></div>
+    ${Object.keys(TPLD).map(k=>{const cur=(CFG.tpl||{})[k],on=cur!==undefined&&String(cur).trim()!==""&&cur!==TPLD[k];
+      return `<div class="stpf"><label class="lbl" for="tpl_${k}">${esc(TPLL[k])}${on?' <span class="ch2">edited</span>':""}</label>
+      <textarea id="tpl_${k}" data-tpl="${k}" rows="2" placeholder="${esc(TPLD[k])}" aria-label="${esc(TPLL[k])}">${esc(cur===undefined?"":cur)}</textarea></div>`}).join("")}
+    <p class="hint" style="margin:6px 2px 0">{name} is the person, {task} is the task. Leave a box empty to use the default shown in grey.</p>
+    <div class="acts"><span></span><button class="btn" id="st_savetpl">Save wording</button></div>
+    <div class="phd" style="margin-top:14px"><div><h3 style="font-size:15px">How it reads</h3><small>${sample?"a real message, for "+esc(who):"an example"}</small></div></div>
+    <pre class="mpre">${esc(preview)}</pre>
+    <div class="bar" style="margin:8px 0 0"><button class="btn ghost sm" data-tab="msg">Every message type ›</button></div>
+  </section>
+
+  <section class="panel stpc">
+    <div class="phd"><div><h3>Areas</h3><small>the buckets a task can belong to</small></div></div>
+    <div class="stpa">${AREAS().map(a=>{const k=M.filter(m=>open(m)&&m.area===a).length;
+      return `<span class="stpg"><b>${esc(a)}</b><small>${k||"empty"}</small>${k?"":`<button class="ib" data-delarea="${esc(a)}" title="Remove ${esc(a)}" aria-label="Remove ${esc(a)}">×</button>`}</span>`}).join("")}</div>
+    <div class="bar" style="margin-top:10px"><input id="st_newarea" placeholder="Add an area, e.g. Ikla land" style="max-width:260px" aria-label="New area"><button class="btn ghost sm" id="st_addarea">Add area</button></div>
+    <p class="hint" style="margin:8px 2px 0">An area with open tasks can't be removed – move or close them first. Rename and reorder the Board's blocks from Board › Edit blocks.</p>
+  </section>
+
+  <section class="panel stpc">
+    <div class="phd"><div><h3>This desk</h3><small>what is in it right now</small></div></div>
+    <div class="stats4"><div><b>${M.filter(open).length}</b><span>open tasks</span></div><div><b style="color:var(--bad)">${M.filter(late).length}</b><span>late</span></div>
+     <div><b>${E.length}</b><span>calendar entries</span></div><div><b>${M.filter(m=>m.status==="done").length}</b><span>done, all time</span></div></div>
+    <div class="bar" style="margin-top:10px"><button class="btn ghost sm" data-tab="all">All tasks</button><button class="btn ghost sm" data-arr="1">Edit Board blocks</button></div>
+  </section>
+  </div>`;
 }
 function render(){
   document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
   {const tb=todayBuckets();$('[data-tab=today]').innerHTML="Today"+(tb.first.length+tb.wait.length?`<span class="n hot">${tb.first.length+tb.wait.length}</span>`:"");
    const ts=toSend();$('[data-tab=people]').innerHTML="People"+(ts.total?`<span class="n tm">${ts.total}</span>`:"");
    const hb=$("#hgb");if(hb){const k=tb.first.length+ts.total;hb.hidden=!k;hb.textContent=k}const hg=$("#hglance");if(hg)hg.setAttribute("aria-pressed",tab==="glance");}
-  for(const v of ["today","blocks","people","calendar","money","pipe","glance","sum","me","team","msg","all"])$("#v-"+v).hidden=v!==tab;
-  $("#v-"+tab).innerHTML={glance:vGlance,pipe:vPipe,money:vMoney,today:vToday,people:vPeople,msg:vMsg,sum:vSum,blocks:vBlocks,me:vMe,team:vTeam,calendar:vCal,all:vAll}[tab]();
+  for(const v of ["today","blocks","people","calendar","money","setup","pipe","glance","sum","me","team","msg","all"])$("#v-"+v).hidden=v!==tab;
+  $("#v-"+tab).innerHTML={glance:vGlance,pipe:vPipe,money:vMoney,setup:vSetup,today:vToday,people:vPeople,msg:vMsg,sum:vSum,blocks:vBlocks,me:vMe,team:vTeam,calendar:vCal,all:vAll}[tab]();
   if(!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#review")))renderReview();
   renderSel();
 }
@@ -1144,7 +1271,7 @@ function taskSheet(m){
   }
   if(!isNew&&opn&&tm){
     if(cur.sent===false){const w=waLink(cur.with,[cur]);face+=w.href?`<a class="btn wa sm" href="${esc(w.href)}" data-sent="${esc(cur.id)}">Send</a>`:`<button type="button" class="btn ghost sm" data-copysend="${esc(cur.id)}">Copy</button>`}
-    else{const p=phone(cur.with);const txt=hi(cur.with)+" hope all is well. Any update on "+cur.title+"? Please let me know where it stands. Thanks!";face+=p?`<a class="btn wa sm" href="https://wa.me/${p}?text=${encodeURIComponent(txt)}" data-chased="${esc(cur.id)}">Ask</a>`:`<button type="button" class="btn ghost sm" data-chasecopy="${esc(cur.id)}">Ask</button>`}
+    else{const p=phone(cur.with);const txt=hi(cur.with)+" "+TPL("open")+" Any update on "+cur.title+"? Please let me know where it stands. Thanks!";face+=p?`<a class="btn wa sm" href="https://wa.me/${p}?text=${encodeURIComponent(txt)}" data-chased="${esc(cur.id)}">Ask</a>`:`<button type="button" class="btn ghost sm" data-chasecopy="${esc(cur.id)}">Ask</button>`}
     face+=`<button type="button" class="btn ghost sm" id="mBack" title="Take back to me">← Me</button>`;
   }
   const hist=tl.map(l=>{const i=l.indexOf(": ");return `<li>${i>0&&i<8?`<b>${esc(l.slice(0,i))}</b>${esc(l.slice(i+2))}`:esc(l)}</li>`});
@@ -1358,7 +1485,7 @@ async function copy(txt){try{await navigator.clipboard.writeText(txt);toast("Cop
 function copyText(kind){
   if(kind==="calls"){const g=by(mine("call").sort(ord),m=>m.area);let s="Calls – "+fmtD(T)+"\n";AREAS().forEach(a=>{if(!g.has(a))return;s+="\n"+a+"\n";g.get(a).forEach(m=>s+="• "+(m.contact?m.contact+" – ":"")+m.title+(m.next?" → "+m.next:"")+"\n")});return s}
   const n=kind.slice(2);const x=team().filter(m=>m.with===n&&m.sent!==false).sort(ord);
-  return hi(n)+" hope all is well.\n\nJust wanted to check how these are going:\n\n"+nl(x,taskLine)+"\n\nA quick update on each would really help. Thanks!";
+  return hi(n)+" "+TPL("open")+"\n\nJust wanted to check how these are going:\n\n"+nl(x,taskLine)+"\n\n"+TPL("sign");
 }
 
 /* events */
@@ -1435,8 +1562,23 @@ document.addEventListener("click",ev=>{
   if(d.remcopy){const x=team().filter(m=>m.with===d.remcopy&&remDue(m));copy(mixedLink(d.remcopy,x).txt);logSend(d.remcopy,x);return}
   if(d.remskip){const x=team().filter(m=>m.with===d.remskip&&remDue(m));(async()=>{for(const m of x)await write("matters",m.id,{remAt:T},m);toast("Skipped for today.")})();return}
   if(d.cad){const [n,k]=d.cad.split("|");cfgSave({cadence:Object.assign({},CFG.cadence||{},{[n]:+k})},true);return}
-  if(d.cc!==undefined){const n=d.cc;const x=M.filter(m=>open(m)&&inBlock([n,"biz"],m));const hot=x.some(m=>(m.p==="P1"&&!later(m))||late(m));const isO=openC.has(n)||(!openC.has("!"+n)&&hot);
-    openC.delete(n);openC.delete("!"+n);if(!isO)openC.add(n);else if(hot)openC.add("!"+n);try{localStorage.setItem("ad.openC",JSON.stringify([...openC]))}catch(e){}render();return}
+  if(d.cc!==undefined){const n=d.cc;const x=M.filter(m=>open(m)&&inBlock([n,"biz"],m));ccToggle(n,x.some(m=>(m.p==="P1"&&!later(m))||late(m)));render();return}
+  if(d.pc!==undefined){ccToggle(d.pc,pplHot(d.pc));render();return}
+  if(d.tmp!==undefined)return; /* a team row toggles itself; the toggle listener records it */
+  if(d.ccall){d.ccall==="shrink"?shrinkAll():expandAll();render();return}
+  if(d.tf){todayF=d.tf;render();return}
+  if(b.id==="st_saveown"){const g=i=>{let v=$("#"+i).value.replace(/D/g,"");if(v.length===10)v="91"+v;return v};
+    cfgSave({myph:g("st_my")||null,bot:g("st_bot")||null});return}
+  if(b.id==="st_savenums"){const ph={};document.querySelectorAll("[data-ph]").forEach(i=>{let v=i.value.replace(/D/g,"");if(v.length===10)v="91"+v;if(v)ph[i.dataset.ph]=v});cfgSave({phones:ph});return}
+  if(b.id==="st_savetpl"){const t={};document.querySelectorAll("[data-tpl]").forEach(i=>{const v=i.value.trim();if(v&&v!==TPLD[i.dataset.tpl])t[i.dataset.tpl]=v});cfgSave({tpl:Object.keys(t).length?t:null});return}
+  if(b.id==="st_tplreset"){cfgSave({tpl:null});return}
+  if(b.id==="st_addarea"){const v=$("#st_newarea").value.trim();
+    if(!v)return;
+    if(AREAS().some(a=>a.toLowerCase()===v.toLowerCase())){toast("“"+v+"” is already an area.");return}
+    cfgSave({areas:[...AREAS(),v]});return}
+  if(d.delarea){const k=M.filter(m=>open(m)&&m.area===d.delarea).length;
+    if(k){toast(d.delarea+" still has "+k+" open task"+(k>1?"s":"")+" – move or close them first.");return}
+    cfgSave({areas:AREAS().filter(a=>a!==d.delarea)});return}
   if(b.id==="qq2go"){qAdd();return}
   if(d.saveph){const inp=document.querySelector('[data-ph="'+CSS.escape(d.saveph)+'"]');let v=inp?inp.value.replace(/\D/g,""):"";if(v.length===10)v="91"+v;if(v)cfgSave({phones:Object.assign({},CFG.phones||{},{[d.saveph]:v})});return}
   if(d.kindsw){const [id,k]=d.kindsw.split("|");const m=M.find(x=>x.id===id);if(m){write("matters",m.id,{kind:k,notes:fmtD(T)+": changed to "+(k==="call"?"call / coordinate":"effort")+(m.notes?"\n"+m.notes:"")},m);toast("Moved to "+(k==="call"?"Call / coordinate":"Effort")+".")}return}
@@ -1462,7 +1604,7 @@ document.addEventListener("click",ev=>{
   if(d.bcol){sumF.c=d.bcol;render();return}
   if(d.calm){if(d.calm==="t"){calM=T.slice(0,7);calD=T}else{const x=parse(calM+"-01");x.setMonth(x.getMonth()+(+d.calm));calM=iso(x).slice(0,7)}render();return}
   if(d.cald){calD=d.cald;if(calD.slice(0,7)!==calM)calM=calD.slice(0,7);render();const p=$("#dayp");if(p&&innerWidth<900)p.scrollIntoView({behavior:"smooth",block:"start"});return}
-  if(d.blk!==undefined){blk=d.blk;if(tab!=="blocks")tab="blocks";render();scrollTo(0,0);return}
+  if(d.blk!==undefined){if(!d.blk)shrinkAll();blk=d.blk;if(tab!=="blocks")tab="blocks";render();scrollTo(0,0);return}
   if(d.editblocks){blocksEditor();return}
   if(d.addmode){addSheet(d.addmode);return}
   if(d.rq){const n=new Date();let dd=T,tm="10:00";if(d.rq==="h1"){n.setHours(n.getHours()+1);dd=iso(n);tm=pad(n.getHours())+":"+pad(n.getMinutes())}else if(d.rq==="t10")dd=addD(T,1);else{let k=(8-new Date().getDay())%7;if(k===0)k=7;dd=addD(T,k)}$("#r_d").value=dd;$("#r_tm").value=tm;return}
@@ -1498,7 +1640,7 @@ document.addEventListener("click",ev=>{
   if(d.move){const m=M.find(x=>x.id===d.move);if(m)moveSheet(m);return}
   if(d.handover){if(sample)suggestHandover();return}
   if(b.id==="sugTop"){suggestTop3();return}
-  if(d.chasecopy){const m=M.find(x=>x.id===d.chasecopy);if(m){copy(hi(m.with)+" hope all is well. Any update on "+m.title+"? Please let me know where it stands. Thanks!");write("matters",m.id,{date:addD(T,2),notes:fmtD(T)+": chased"+(m.notes?"\n"+m.notes:"")},m)}return}
+  if(d.chasecopy){const m=M.find(x=>x.id===d.chasecopy);if(m){copy(hi(m.with)+" "+TPL("open")+" Any update on "+m.title+"? Please let me know where it stands. Thanks!");write("matters",m.id,{date:addD(T,2),notes:fmtD(T)+": chased"+(m.notes?"\n"+m.notes:"")},m)}return}
   if(d.tab)go(d.tab);
   else if(d.col){col=d.col;try{localStorage.setItem("ad.col",col)}catch(e){}render()}
   else if(d.done){const m=M.find(x=>x.id===d.done);if(m)finish(m)}
@@ -1515,8 +1657,6 @@ document.addEventListener("click",ev=>{
   else if(b.id==="org")organize();
   else if(b.id==="addAll")addAll();
   else if(b.id==="discard"){props=[];renderReview()}
-  else if(b.id==="saveNums"){const ph={};document.querySelectorAll("[data-ph]").forEach(i=>{const v=i.value.replace(/\D/g,"");if(v)ph[i.dataset.ph]=v});cfgSave({phones:ph,bot:$("#botNo").value.replace(/\D/g,"")})}
-  else if(b.id==="addArea"){const v=$("#newArea").value.trim();if(v&&!AREAS().includes(v))cfgSave({areas:[...AREAS(),v]})}
   else if(b.id==="mic")toggleMic();
   else if(b.id==="fab")addSheet();
 });
@@ -1525,10 +1665,11 @@ document.addEventListener("change",e=>{
   if(t.id==="fa"){allF.a=t.value;render()}
   else if(t.dataset.pi!==undefined){const p=props[+t.dataset.pi];const f=t.dataset.pf;p[f]=f==="on"?t.checked:t.value;if(f==="k"||f==="on")renderReview()}
 });
-document.addEventListener("toggle",e=>{const t=e.target;if(t&&t.dataset&&t.dataset.tmp!==undefined&&t.open)document.querySelectorAll(".tmp[open]").forEach(d=>{if(d!==t)d.open=false})},true);
+document.addEventListener("toggle",e=>{const t=e.target;if(!t||!t.dataset||t.dataset.tk===undefined)return;
+  const k=t.dataset.tk;openC.delete(k);openC.delete("!"+k);openC.add(t.open?k:"!"+k);ccSave()},true);
 document.addEventListener("click",e=>{if(e.target.closest&&(e.target.closest(".tmp")||e.target.closest(".sheet")||e.target.closest("#sheet")))return;document.querySelectorAll(".tmp[open]").forEach(d=>d.open=false)},true);
 document.addEventListener("input",e=>{if(e.target.id==="gs"){qq=e.target.value.trim();$("#sres").innerHTML=qq?searchResults():homeBody();return}if(e.target.id==="q"){allF.q=e.target.value;const p=e.target.selectionStart;render();const q=$("#q");q.focus();q.setSelectionRange(p,p)}});
-document.addEventListener("submit",e=>{if(e.target.id==="qadd"){e.preventDefault();quickAdd(e.target)}if(e.target.id==="radd"){e.preventDefault();saveReminder().then(v=>{if(v)close()})}});
+document.addEventListener("submit",e=>{if(e.target.id==="qadd"){e.preventDefault();quickAdd(e.target)}if(e.target.id==="radd"){e.preventDefault();saveReminder().then(v=>{if(v)close()})}if(e.target.id==="madd"){e.preventDefault();saveMoney().then(ok=>{if(ok){close();render()}})}});
 document.addEventListener("keydown",e=>{if(e.target.id==="cap"&&e.key==="Enter"&&(e.metaKey||e.ctrlKey))organize()});
 sheet.addEventListener("click",e=>{if(e.target===sheet)close()});
 document.addEventListener("change",e=>{const t=e.target;if(!t||!t.dataset)return;
@@ -1550,7 +1691,7 @@ const sync=$("#sync");
 const timer=setTimeout(()=>{if(!M.length){sync.textContent="Can’t reach your data yet";sync.className="sync err"}},10000);
 const docs=s=>s.docs.map(d=>Object.assign({id:d.id},d.data()));
 const mdocs=s=>docs(s).map(m=>Object.assign(m,{area:normArea(m.area,m.title)}));
-const busyInput=()=>{const a=document.activeElement;return a&&(a.id==="botNo"||a.id==="newArea"||a.id==="q"||a.id==="qa_t"||a.id==="gs"||a.id==="qq2"||(a.dataset&&(a.dataset.b3t!==undefined||a.dataset.prnext!==undefined))||(a.dataset&&a.dataset.ph!==undefined)||(a.dataset&&a.dataset.rpt!==undefined))};
+const busyInput=()=>{const a=document.activeElement;return a&&((a.dataset&&a.dataset.tpl!==undefined)||/^st_/.test(a.id||"")||a.id==="q"||a.id==="qa_t"||a.id==="gs"||a.id==="qq2"||(a.dataset&&(a.dataset.b3t!==undefined||a.dataset.prnext!==undefined))||(a.dataset&&a.dataset.ph!==undefined)||(a.dataset&&a.dataset.rpt!==undefined))};
 (async()=>{
   try{db=await claude.use("db")}catch(e){db=null}
   if(!db){clearTimeout(timer);sync.textContent="Open signed in to load your desk";sync.className="sync err";return}

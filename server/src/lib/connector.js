@@ -71,9 +71,9 @@ export async function assistant({ text }) {
 
 export const list_tasks = (a = {}) => listTasks(a).then((tasks) => ({ tasks }));
 
-/** add_task({ title, next, who, kind, area, date, priority, contact }) – team tasks go out on WhatsApp when AUTO_SEND is on. */
+/** add_task({ title, next, who, kind, area, date, priority, contact, amt }) – team tasks go out on WhatsApp when AUTO_SEND is on. */
 export const add_task = (a = {}) =>
-  applyParsed({ tasks: [{ title: a.title, next: a.next, who: a.who || "Ankit", kind: a.kind, area: a.area, date: a.date, p: a.priority, contact: a.contact }] });
+  applyParsed({ tasks: [{ title: a.title, next: a.next, who: a.who || "Ankit", kind: a.kind, area: a.area, date: a.date, p: a.priority, contact: a.contact, amt: a.amt }] });
 
 /** update_task({ code, status, date, who, next, title, priority, kind, note, hold_till, delete }) */
 export const update_task = (a = {}) =>

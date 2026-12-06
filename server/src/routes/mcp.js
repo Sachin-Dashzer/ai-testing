@@ -109,6 +109,7 @@ function buildServer() {
         date: z.string().optional().describe("YYYY-MM-DD"),
         priority: z.enum(["P1", "P2"]).optional(),
         contact: z.string().optional(),
+        amt: z.number().optional().describe("Rupee figure for a money task, plain digits; set area to 'Money'"),
       },
     },
     safe((a) => conn.add_task(a))
