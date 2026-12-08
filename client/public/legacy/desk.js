@@ -433,8 +433,10 @@ function vToday(){
   const ev=E.filter(e=>e.date===T).sort((a,c)=>(a.time||"").localeCompare(c.time||""));
   const un=team().filter(m=>m.sent===false).length,rq=remQueue().reduce((n,[,x])=>n+x.length,0);
   const tmAll=team();
-  /* pending: every task still open – any date, mine and the team's. The other lists are today's slice of it. */
-  const F={all:onMe,call:onMe.filter(m=>kindOf(m)==="call"),effort:onMe.filter(m=>kindOf(m)!=="call"),wait:waiting,ahead,pending:W().filter(open).sort(ord)};
+  /* All-time: every task of his own still open, any date. The team's work is not in this list -
+     it has its own block below. All Today is literally today: only what carries today's date. */
+  const dueToday=onMe.filter(m=>m.date===T);
+  const F={all:dueToday,call:onMe.filter(m=>kindOf(m)==="call"),effort:onMe.filter(m=>kindOf(m)!=="call"),wait:waiting,ahead,pending:W().filter(m=>open(m)&&!isTeam(m)).sort(ord)};
   const shown=F[todayF]||onMe;
   /* Team work that needs him today: not sent yet, late, or due today. The rest is in People and in All-time. */
   const tmNow=tmAll.filter(m=>m.sent===false||late(m)||(m.date&&m.date<=T));
@@ -450,23 +452,24 @@ function vToday(){
     ${dn?`<span class="dn">${dn} done today</span>`:""}
     <div class="sub" style="flex-basis:100%">${sub||"A clear day."}</div></div>`;
 
-  const chips=[["pending","All-time",F.pending.length],["all","All Today",onMe.length],["call","Calls",F.call.length],["effort","Effort",F.effort.length],
+  const chips=[["pending","All-time",F.pending.length],["all","All Today",dueToday.length],["call","Calls",F.call.length],["effort","Effort",F.effort.length],
     ["wait","Waiting",waiting.length],["ahead","Upcoming",ahead.length]];
   const bar=`<div class="hcs">${chips.map(([k,l,n])=>`<button class="hc ${todayF===k?"on":""}" data-tf="${k}" aria-pressed="${todayF===k}">${l} <small>${n}</small></button>`).join("")}</div>`;
 
-  const lbl={all:"on you",call:"calls on you",effort:"effort on you",wait:"waiting on someone else",ahead:"scheduled for later",pending:"still open"}[todayF];
+  const lbl={all:"due today",call:"calls on you",effort:"effort on you",wait:"waiting on someone else",ahead:"scheduled for later",pending:"still open"}[todayF];
   const rowo=m=>miniRow(m,{area:1,kind:todayF==="all"||todayF==="wait",note:todayF==="wait",who:isTeam(m)});
   /* With urgent work on the default lens, Today is the "Do first" list and nothing else - the
      rest of the day is one chip away, and the chip carries its own count. The section still
      renders when nothing is urgent, so a calm day is not a blank page. */
   const hideThen=todayF==="all"&&first.length>0;
-  /* All-time is the complete list and is read for completeness, so it is not split at all:
-     one section, every open task, `ord` already standing the urgent ones at the top. */
+  /* All-time is two blocks and nothing else: every task of his own under "Do first", and the
+     team's under "With the team" further down. No urgency split inside his own list - `ord`
+     already stands the urgent ones at the top. */
   const flat=todayF==="pending";
   const body=!shown.length
     ?`<div class="empty">Nothing ${esc(lbl)} right now.</div>`
     :flat
-    ?`<div class="tsec"><div class="tsh"><span>All open</span><i>${shown.length}</i></div>${shown.map(rowo).join("")}</div>`
+    ?`<div class="tsec hot"><div class="tsh"><span>Do first</span><i>${shown.length}</i></div>${shown.map(rowo).join("")}</div>`
     :`${first.length?`<div class="tsec hot"><div class="tsh"><span>Do first</span><i>${first.length}</i></div>${first.map(rowo).join("")}</div>`:""}
       ${then.length&&!hideThen?`<div class="tsec"><div class="tsh"><span>${first.length?"Then":"On you"}${todayF==="ahead"?" – by date":""}</span><i>${then.length}</i></div>${then.map(rowo).join("")}</div>`:""}`;
 
