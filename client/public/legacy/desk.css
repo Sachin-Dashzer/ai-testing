@@ -171,9 +171,10 @@ body.selecting .fab{display:none}
 .smx td>button.sel{background:var(--chip);box-shadow:0 -3px 0 currentColor inset}
 .sbar{display:flex;justify-content:space-between;align-items:center;margin:0 2px 10px;gap:8px;flex-wrap:wrap}
 .cal{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:14px}
-.calh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}.calh b{font-size:20px;min-width:150px;text-align:center}
+.calh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}.calh .calmo{font:700 20px var(--sans,inherit);min-width:150px;text-align:center;padding:0 8px}
 .calh button{border:1px solid var(--line);background:var(--panel);border-radius:10px;min-width:40px;height:40px;cursor:pointer;font-size:18px}
 .calh .sp{flex:1}
+.calh .calfs{display:flex;gap:6px}
 .calh .calf{min-width:0;padding:0 11px;font:600 13px var(--sans,inherit);color:var(--muted);transition:background .14s cubic-bezier(.2,.6,.3,1),color .14s cubic-bezier(.2,.6,.3,1)}
 .calh .calf[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--panel)}
 @media(prefers-reduced-motion:reduce){.calh .calf{transition:none}}
@@ -195,7 +196,11 @@ body.selecting .fab{display:none}
 .wr .ee{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wr .ee.no{color:var(--muted)}
 .wr .cc3{display:flex;gap:4px;font:600 13px var(--mono)}.wr .cc3 span{border-radius:6px;padding:1px 6px;background:var(--bg)}
 .wr.today{border-color:var(--accent)}
-@media(max-width:600px){.calh b{min-width:110px;font-size:18px}.wr{grid-template-columns:72px minmax(0,1fr) auto}
+@media(max-width:600px){.calh .calmo{min-width:0;flex:1;font-size:18px;padding:0 4px}.wr{grid-template-columns:72px minmax(0,1fr) auto}
+  /* Phone: nav keeps row one, the three lenses share row two at equal width - no wrap, no stray button. */
+  .calh{gap:6px}.calh .sp{display:none}
+  .calh .calfs{order:1;flex:1 0 100%;gap:6px}
+  .calh .calfs .calf{flex:1;min-width:0;height:38px;padding:0 6px;font-size:13px}
   /* A day cell is about 77px here and under, too narrow for any title: each entry is a dot in
      its kind's colour, and the day panel below carries the words. The cell's aria-label
      already counts its tasks, reminders and money for a screen reader. */
