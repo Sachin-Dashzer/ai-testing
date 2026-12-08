@@ -138,7 +138,7 @@ test("Today's All-time pending list holds every open task, not only today's", ()
 });
 
 test("A Glance card opens its own overview instead of jumping away", () => {
-  const cards = R.gl[""].split('class="gls"')[1].split("</div>")[0];
+  const cards = R.gl[""].split('class="glx"')[1].split("</div>")[0];
   for (const k of ["calls", "efforts", "hold", "tasks", "money"]) assert.ok(cards.includes('data-gl="' + k + '"'), k + " card");
   assert.ok(!cards.includes("data-tab"), "a card still navigates away: " + cards.slice(0, 160));
   assert.ok(R.gl.tasks.includes('data-gl="tasks" aria-pressed="true"'), "the open card is marked");
@@ -147,17 +147,17 @@ test("A Glance card opens its own overview instead of jumping away", () => {
 
 test("Each Glance overview counts its own work and links out to the page that owns it", () => {
   // Calls: dated calls listed day by day, each day leading to that day on the Calendar
-  assert.match(R.gl.calls, />Upcoming calls, day by day</, "the day-by-day list");
+  assert.match(R.gl.calls, />Upcoming, day by day</, "the day-by-day list");
   assert.match(R.gl.calls, /data-cald="\d{4}-\d{2}-\d{2}"/, "a day leads to the Calendar");
   assert.match(R.gl.calls, /data-mek="call"/, "and out to all calls on Me");
   // Efforts: his own work by area, an area leading to its block
-  assert.match(R.gl.efforts, />Effort by area<[\s\S]*data-blk=/, "an area leads to its block");
+  assert.match(R.gl.efforts, />By area<[\s\S]*data-blk=/, "an area leads to its block");
   assert.match(R.gl.efforts, /data-mek="effort"/, "and out to all effort on Me");
   // Hold
   assert.match(R.gl.hold, /data-mek="hold"/, "Hold leads to the on-hold list");
   // Tasks: open / working / closed per person, the person leading to their page
-  assert.match(R.gl.tasks, />Each person – open · working · closed</, "the per-person counts");
-  assert.match(R.gl.tasks, /<b>Praveen<\/b> <small class="hint">\d+ open · \d+ working · \d+ closed/, "Praveen's three counts");
+  assert.match(R.gl.tasks, />Each person</, "the per-person section");
+  assert.match(R.gl.tasks, /<b>Praveen<\/b><small class="hint">\d+ open · \d+ working · \d+ closed this month/, "Praveen's three counts");
   assert.match(R.gl.tasks, /data-blk="Praveen"/, "and his name leads to his page");
   assert.match(R.gl.tasks, /data-tab="people"/, "and out to People");
   // Money: both directions, out to the Money tab
