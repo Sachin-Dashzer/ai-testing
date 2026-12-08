@@ -3,7 +3,7 @@
  * Tasks are never served stale: /api, /whatsapp, /mcp and /health always go to the network.
  * Bump V after changing this file.
  */
-const V = "desk-v2";
+const V = "desk-v3";
 const SHELL = ["/", "/index.html", "/legacy/desk.js", "/legacy/desk.css", "/legacy/desk-body.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 const LIVE = ["/api", "/whatsapp", "/mcp", "/health"];
 // The Desk screens and the page keep the same names on every deploy, so a cached copy can never be

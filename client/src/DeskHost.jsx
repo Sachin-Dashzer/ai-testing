@@ -18,12 +18,13 @@ export default function DeskHost() {
     started = true;
     (async () => {
       try {
+        const v = typeof __BUILD__ === "string" ? __BUILD__ : "dev";
         const css = document.createElement("link");
         css.rel = "stylesheet";
-        css.href = "/legacy/desk.css";
+        css.href = `/legacy/desk.css?v=${v}`;
         document.head.appendChild(css);
 
-        const body = await fetch("/legacy/desk-body.html").then((r) => {
+        const body = await fetch(`/legacy/desk-body.html?v=${v}`).then((r) => {
           if (!r.ok) throw new Error("Desk files missing – run scripts/sync-legacy.mjs");
           return r.text();
         });
@@ -43,7 +44,7 @@ export default function DeskHost() {
         await installShim();
 
         const s = document.createElement("script");
-        s.src = "/legacy/desk.js";
+        s.src = `/legacy/desk.js?v=${v}`;
         s.onerror = () => setError("Could not load Desk.");
         document.body.appendChild(s);
       } catch (e) {
