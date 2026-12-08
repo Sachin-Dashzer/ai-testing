@@ -71,7 +71,9 @@ function renderAll() {
   const slices={};
   for(const f of ["all","call","effort","wait","ahead","pending"]){todayF=f;slices[f]=vToday()}
   todayF="all";
-  const counts={onMe:onMe.length,call:onMe.filter(m=>kindOf(m)==="call").length,effort:onMe.filter(m=>kindOf(m)!=="call").length,pending:W().filter(open).length};
+  const counts={onMe:onMe.length,call:onMe.filter(m=>kindOf(m)==="call").length,effort:onMe.filter(m=>kindOf(m)!=="call").length,
+    pending:W().filter(open).length,dueToday:onMe.filter(m=>m.date===T).length,
+    pendingMine:W().filter(m=>open(m)&&!isTeam(m)).length,pendingTeam:W().filter(m=>open(m)&&isTeam(m)).length};
   /* Glance: each number with its list open */
   const gl={};for(const k of ["","calls","efforts","hold","tasks","money"]){glO=k;gl[k]=vGlance()}glO="calls";
   /* message wording comes from one place: change it and every message changes */
@@ -94,13 +96,17 @@ test("every Desk screen renders without throwing", () => {
   for (const [k, h] of Object.entries(R.html)) assert.ok(h.length > 300, k + " rendered almost nothing (" + h.length + " chars)");
 });
 
-test("Today shows every task on you, and the filter only narrows the same list", () => {
+test("All Today is today's work, whole: one list with nothing hidden behind urgency", () => {
   const h = R.slices.all;
-  // the whole list is on screen: one row per task, no slicing. Count only the "on you" list —
-  // the team section below it renders rows of its own.
+  // one row per task, no slicing. Count only the "on you" list — the team section below it
+  // renders rows of its own.
   const rows = (t) => ((t.split('<div class="tsec t">')[0]).match(/class="mr /g) || []).length;
-  // every task on you is on screen – the list also carries the team's urgent work (next test)
+  // A P1 and a P2 both fall on today. Splitting the list by urgency used to drop the P2 off the
+  // screen entirely, which is the one thing Today must not do: it is the list of what to do today.
   for (const t of ["EPC – review the appeal draft", "Call Sudhir about the GST notice"]) assert.ok(h.includes(t), t + " is missing from All Today");
+  assert.equal(rows(h), R.counts.dueToday, "All Today shows every task dated today and nothing else");
+  assert.ok(!h.includes("Advance tax"), "a task dated weeks out is not today's work");
+  assert.ok(!/>Then</.test(h), "All Today is one list, not an urgent list and a leftover one");
   assert.equal(rows(R.slices.call), R.counts.call, "Calls shows all the calls");
   assert.equal(rows(R.slices.effort), R.counts.effort, "Effort shows all the effort");
   assert.equal(R.counts.call + R.counts.effort, R.counts.onMe, "the two filters partition the list");
@@ -110,13 +116,15 @@ test("Today shows every task on you, and the filter only narrows the same list",
   for (const f of ["all", "call", "effort", "wait", "ahead"]) assert.ok(R.slices[f].includes('data-tf="' + f + '"'), f + " chip");
 });
 
-test("Today leads with the day's urgent work whoever holds it, and the team block is today's only", () => {
+test("Do first is his own work only; the team has its own block underneath", () => {
   const doFirst = (t) => t.split(">Do first<")[1].split('<div class="tsec')[0];
   const teamBlock = (t) => t.split('<div class="tsec t">')[1] || "";
-  assert.match(doFirst(R.slices.all), /Sudhir – GST return/, "Praveen's P1 due today is not in Do first");
+  // "Sudhir – GST return" is Praveen's. It is today's and it is P1, but it is not Ankit's to do,
+  // so it belongs under "With the team" and nowhere else.
+  assert.ok(!doFirst(R.slices.all).includes("Sudhir – GST return"), "a team member's task is in Do first");
   assert.match(teamBlock(R.slices.all), /Sudhir – GST return/, "today's team work is missing from the team block");
   assert.ok(!teamBlock(R.slices.all).includes("26AS reconciliation"), "a team task dated weeks out still clutters Today");
-  assert.match(R.slices.pending, /26AS reconciliation/, "All-time must list every open team task");
+  assert.ok(!doFirst(R.slices.pending).includes("Sudhir – GST return"), "All-time's Do first must be his own work too");
   assert.match(teamBlock(R.slices.pending), /26AS reconciliation/, "All-time's team block must stay the whole list");
 });
 
@@ -130,11 +138,16 @@ test("Money tasks live on the Money tab and the Calendar, and nowhere else", () 
   assert.match(R.html.vCal, /Explore/, "the Calendar no longer carries the day's money");
 });
 
-test("Today's All-time pending list holds every open task, not only today's", () => {
+test("All-time is two blocks: every open task of his own, then the whole team list", () => {
   const rows = (t) => ((t.split('<div class="tsec t">')[0]).match(/class="mr /g) || []).length;
+  const teamRows = (t) => ((t.split('<div class="tsec t">')[1] || "").match(/class="mr /g) || []).length;
   assert.ok(R.slices.pending.includes('data-tf="pending"'), "the chip is there");
-  assert.ok(R.counts.pending > R.counts.onMe, "fixture proves nothing: everything open is already due today");
-  assert.equal(rows(R.slices.pending), R.counts.pending, "every open task has a row – team and later ones included");
+  assert.ok(R.counts.pendingMine > R.counts.dueToday, "fixture proves nothing: everything of his own is already due today");
+  assert.ok(R.counts.pendingTeam > 0, "fixture proves nothing: there is no team work to separate out");
+  assert.equal(rows(R.slices.pending), R.counts.pendingMine, "his own block must hold every open task of his, today's and later");
+  assert.equal(teamRows(R.slices.pending), R.counts.pendingTeam, "the team block must hold the whole team list");
+  // nothing open falls between the two blocks
+  assert.equal(R.counts.pendingMine + R.counts.pendingTeam, R.counts.pending, "an open task belongs to one block or the other");
 });
 
 test("A Glance card opens its own overview instead of jumping away", () => {

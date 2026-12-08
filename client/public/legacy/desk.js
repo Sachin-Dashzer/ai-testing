@@ -458,20 +458,17 @@ function vToday(){
 
   const lbl={all:"due today",call:"calls on you",effort:"effort on you",wait:"waiting on someone else",ahead:"scheduled for later",pending:"still open"}[todayF];
   const rowo=m=>miniRow(m,{area:1,kind:todayF==="all"||todayF==="wait",note:todayF==="wait",who:isTeam(m)});
-  /* With urgent work on the default lens, Today is the "Do first" list and nothing else - the
-     rest of the day is one chip away, and the chip carries its own count. The section still
-     renders when nothing is urgent, so a calm day is not a blank page. */
-  const hideThen=todayF==="all"&&first.length>0;
-  /* All-time is two blocks and nothing else: every task of his own under "Do first", and the
-     team's under "With the team" further down. No urgency split inside his own list - `ord`
-     already stands the urgent ones at the top. */
-  const flat=todayF==="pending";
+  /* The two lenses he lives in are each one block: All Today is today's work, All-time is every
+     open task of his own, and the team's sits under "With the team" below. No urgency split
+     inside the list - `ord` already stands the urgent ones at the top, and splitting it is how
+     a P2 due today used to disappear the moment one P1 shared the day. */
+  const flat=todayF==="pending"||todayF==="all";
   const body=!shown.length
     ?`<div class="empty">Nothing ${esc(lbl)} right now.</div>`
     :flat
     ?`<div class="tsec hot"><div class="tsh"><span>Do first</span><i>${shown.length}</i></div>${shown.map(rowo).join("")}</div>`
     :`${first.length?`<div class="tsec hot"><div class="tsh"><span>Do first</span><i>${first.length}</i></div>${first.map(rowo).join("")}</div>`:""}
-      ${then.length&&!hideThen?`<div class="tsec"><div class="tsh"><span>${first.length?"Then":"On you"}${todayF==="ahead"?" – by date":""}</span><i>${then.length}</i></div>${then.map(rowo).join("")}</div>`:""}`;
+      ${then.length?`<div class="tsec"><div class="tsh"><span>${first.length?"Then":"On you"}${todayF==="ahead"?" – by date":""}</span><i>${then.length}</i></div>${then.map(rowo).join("")}</div>`:""}`;
 
   const ah=askHold&&M.find(x=>x.id===askHold&&open(x)&&!x.hold);
   const ahb=ah?`<div class="askh"><span>Sent – now waiting on a reply for <b>${esc(ah.title)}</b>?</span><span class="bar" style="margin:0"><button class="btn sm" data-holdq="${esc(ah.id)}|2">Hold 2 days</button><button class="btn ghost sm" data-hold="${esc(ah.id)}">Other…</button><button class="btn ghost sm" data-holdno="1">No</button></span></div>`:"";
