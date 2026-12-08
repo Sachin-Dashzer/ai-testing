@@ -19,7 +19,8 @@ npx --yes @bubblewrap/cli@latest update --skipVersionUpgrade
 $zip = "$bw\dl\gradle-8.11.1-bin.zip"
 if (Test-Path $zip) {
   $p = "gradle\wrapper\gradle-wrapper.properties"
-  (Get-Content $p) -replace '^distributionUrl=.*$', ("distributionUrl=file:///" + ($zip -replace '\', '/')) `
+  # .Replace, not -replace: the latter reads its first argument as a regex and a lone \ is not one.
+  (Get-Content $p) -replace '^distributionUrl=.*$', ("distributionUrl=file:///" + $zip.Replace('\', '/')) `
                    -replace '^networkTimeout=.*$', 'networkTimeout=120000' | Set-Content $p -Encoding ascii
 }
 
