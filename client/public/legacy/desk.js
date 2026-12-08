@@ -456,10 +456,15 @@ function vToday(){
 
   const lbl={all:"on you",call:"calls on you",effort:"effort on you",wait:"waiting on someone else",ahead:"scheduled for later",pending:"still open"}[todayF];
   const rowo=m=>miniRow(m,{area:1,kind:todayF==="all"||todayF==="wait",note:todayF==="wait",who:isTeam(m)});
+  /* With urgent work on the default lens, Today is the "Do first" list and nothing else - the
+     rest of the day is one chip away, and the chip carries its own count. The section still
+     renders on every other lens, where it IS the lens, and when nothing is urgent, so the page
+     is never blank. */
+  const hideThen=todayF==="all"&&first.length>0;
   const body=!shown.length
     ?`<div class="empty">Nothing ${esc(lbl)} right now.</div>`
     :`${first.length?`<div class="tsec hot"><div class="tsh"><span>Do first</span><i>${first.length}</i></div>${first.map(rowo).join("")}</div>`:""}
-      ${then.length?`<div class="tsec"><div class="tsh"><span>${first.length?"Then":todayF==="pending"?"Pending":"On you"}${todayF==="ahead"?" – by date":""}</span><i>${then.length}</i></div>${then.map(rowo).join("")}</div>`:""}`;
+      ${then.length&&!hideThen?`<div class="tsec"><div class="tsh"><span>${first.length?"Then":todayF==="pending"?"Pending":"On you"}${todayF==="ahead"?" – by date":""}</span><i>${then.length}</i></div>${then.map(rowo).join("")}</div>`:""}`;
 
   const ah=askHold&&M.find(x=>x.id===askHold&&open(x)&&!x.hold);
   const ahb=ah?`<div class="askh"><span>Sent – now waiting on a reply for <b>${esc(ah.title)}</b>?</span><span class="bar" style="margin:0"><button class="btn sm" data-holdq="${esc(ah.id)}|2">Hold 2 days</button><button class="btn ghost sm" data-hold="${esc(ah.id)}">Other…</button><button class="btn ghost sm" data-holdno="1">No</button></span></div>`:"";
