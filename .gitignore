@@ -9,3 +9,8 @@ android/*.keystore
 android/*.keystore.txt
 android/app/build/
 android/.gradle/
+
+# Holds the firm's client list inline: names, PANs, GSTINs, mobiles, emails.
+# This remote is public, and git history is forever. Keep it local.
+scripts/import-clients.mjs
+client-import.result-*.json
