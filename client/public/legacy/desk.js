@@ -634,17 +634,15 @@ function glTeam(){
   +glF([['data-tab="people"',"People – send and chase"],['data-tab="team"',"All team tasks"]]);
 }
 
-/* Money – the Money page's own blocks, so the same figures read the same way in both places,
-   with Overdue pulled out on top. An overdue entry shows twice: once there, once in its own
-   direction below. That repeat is wanted – Glance is read for what is already late. */
+/* Money – the Money page's own blocks, so the same figures read the same way in both places.
+   No Overdue section: mSec already sorts late first and every row carries its own red date. */
 function glMoney(){
   const all=M.filter(m=>open(m)&&isMoney(m));
-  const rec=all.filter(m=>!isOut(m)),pay=all.filter(isOut),od=all.filter(m=>m.date&&m.date<T);
+  const rec=all.filter(m=>!isOut(m)),pay=all.filter(isOut);
   if(!all.length)return glSec("","Money",0,glNone("No money entry is open. Add one on Money, or tell the WhatsApp bot."))
     +glF([['data-tab="money"',"Open Money"],['data-addmode="money"',"Add money"]]);
   return mTot(rec,pay)
-  +(od.length?mSec("hot","Overdue",od,"Past its date, in either direction – clear these first."):"")
-  +mSec(od.length?"":"hot","To recover",rec,"Fees and dues to collect – most urgent and biggest first.")
+  +mSec("hot","To recover",rec,"Fees and dues to collect – most urgent and biggest first.")
   +mSec("","To pay out",pay,"Payments you owe or must pass on.")
   +mBooks(all)
   +glF([['data-tab="money"',"Open Money"],['data-tab="calendar"',"Calendar"]]);
@@ -1386,6 +1384,9 @@ function close(){sheet.hidden=true;sheet.innerHTML="";cur=null;delete sheet.data
 function taskSheet(m){
   cur=Object.assign({with:"Ankit",kind:"effort",area:AREAS()[0],p:"P2",status:"open",recur:"",sent:true},m);
   const isNew=!m.id,k=kindOf(cur),tl=String(cur.notes||"").split("\n").filter(Boolean),tm=isTeam(cur),opn=cur.status==="open";
+  /* A money entry also carries which way it points, how much, and whose book. Those were set
+     once when it was added and could not be changed afterwards, so they get their own row. */
+  const mny=isMoney(cur);
   const cn=whoFor(cur),cp=cn?phone(cn):"";
   /* top bar – same actions as on the list */
   let face="";
@@ -1411,6 +1412,11 @@ function taskSheet(m){
    <div class="tog sm" id="f_p">${["P1","P2"].map(v=>`<button type="button" data-v="${v}" aria-pressed="${(cur.p||"P2")===v}">${v}</button>`).join("")}</div>
    ${tm?`<label class="tchk"><input type="checkbox" id="f_sent" ${cur.sent===false?"":"checked"}> Sent</label>`:""}
   </div>
+  ${mny?`<div class="tline" id="f_mrow">
+   <div class="tog sm" id="f_out">${[["in","To recover"],["out","To pay out"]].map(([v,t])=>`<button type="button" data-v="${v}" aria-pressed="${(cur.out?"out":"in")===v}">${t}</button>`).join("")}</div>
+   <label class="tsel"><span>Amount ₹</span><input id="f_amt" inputmode="numeric" value="${esc(cur.amt||"")}" placeholder="40000" aria-label="Amount in rupees"></label>
+   <label class="tsel"><span>Whose money</span><select id="f_book"><option value="">Mine – personal</option>${BOOKS().map(a=>`<option ${a===(cur.book||"")?"selected":""}>${esc(a)}</option>`).join("")}</select></label>
+  </div>`:""}
   <label class="lbl" for="f_upd">${isNew?"Notes":"What happened?"}</label>
   <textarea id="f_upd" rows="2" placeholder="${isNew?"Optional":"e.g. Spoke to Areeb – he will pay by Friday"}"></textarea>
   ${isNew?"":`<div class="quick" id="qk">${(tm?["Sent reminder","Work in progress","Received – reviewing","Delayed – new date"]:QUICK[k]).map(q=>`<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>`}
@@ -1421,7 +1427,7 @@ function taskSheet(m){
   ${tl.length?`<span class="lbl">History</span><ul class="tl">${hist.slice(0,3).join("")}</ul>${tl.length>3?`<details class="more"><summary>Older · ${tl.length-3}</summary><ul class="tl" style="margin-top:6px">${hist.slice(3,20).join("")}</ul></details>`:""}`:""}
   <details class="more" ${isNew?"open":""}><summary>Area · contact & mobile · repeat · alert · hold</summary>
    <div class="two"><div><label class="lbl" for="f_area">Area</label><select id="f_area">${[...new Set([...AREAS(),"Growth","Potential Work",cur.area].filter(Boolean))].map(a=>`<option ${a===cur.area?"selected":""}>${esc(a)}</option>`).join("")}</select></div>
-   <div><label class="lbl" for="f_amt">Amount (₹)</label><input id="f_amt" inputmode="numeric" value="${esc(cur.amt||"")}" placeholder="e.g. 70000"></div>
+   ${mny?"":`<div><label class="lbl" for="f_amt">Amount (₹)</label><input id="f_amt" inputmode="numeric" value="${esc(cur.amt||"")}" placeholder="e.g. 70000"></div>`}
    <div><label class="lbl" for="f_contact">Contact</label><input id="f_contact" value="${esc(cur.contact||"")}" placeholder="who to call"></div>
    <div><label class="lbl" for="f_phone">Contact's mobile</label><input id="f_phone" inputmode="numeric" value="${esc(cn&&cur.contact?phone(cn):"")}" placeholder="91XXXXXXXXXX"></div>
    <div><label class="lbl" for="f_recur">Repeats</label><select id="f_recur">${[["","No"],["daily","Daily"],["weekly","Weekly"],["monthly","Monthly"]].map(([a,b])=>`<option value="${a}" ${(cur.recur||"")===a?"selected":""}>${b}</option>`).join("")}</select></div>
@@ -1455,6 +1461,7 @@ function read(){
   const w=g("f_with");const wasTeam=isTeam(cur),nowTeam=TEAM.includes(w);
   const v={title:g("f_title"),with:w,kind,next:g("f_next"),date:g("f_date"),p,area:g("f_area")||cur.area,contact:g("f_contact"),recur:g("f_recur"),status:g("f_status")||"open",notes:cur.notes||""};
   v.sent=nowTeam?($("#f_sent")?$("#f_sent").checked:(wasTeam&&cur.with===w?cur.sent!==false:false)):true;
+  if($("#f_out")){v.out=($("#f_out [aria-pressed=true]")||{}).dataset?.v==="out";v.book=g("f_book")}
   if(cur.phase)v.phase=cur.phase;v.due="";if($("#f_amt"))v.amt=+(g("f_amt").replace(/[^\d.]/g,""))||0;
   if($("#f_wait")){v.wait=nowTeam?"":g("f_wait");if(v.wait&&v.wait!==(cur.wait||"")){if(!v.date)v.date=T;if(!v.contact)v.contact=v.wait}}else if(nowTeam)v.wait="";
   if($("#f_focus"))v.focus=$("#f_focus").checked?T:"";if(nowTeam)v.focus="";

@@ -213,7 +213,7 @@ body.selecting .fab{display:none}
 .tacts .btn{min-height:40px}
 .tline{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 2px}
 .tog.sm button{min-height:38px;padding:6px 12px;font-size:14px;white-space:nowrap}
-.tsel{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}.tsel select{min-height:38px;width:auto}
+.tsel{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}.tsel select,.tsel input{min-height:38px;width:auto}.tsel input{width:11ch}
 .tchk{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;border:1px solid var(--line);border-radius:10px;padding:0 10px;min-height:38px;cursor:pointer}.tchk input{width:18px;height:18px}
 .tdate{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.tdate input[type=date]{max-width:170px}.tdate input[type=time]{max-width:120px}
 .tdate button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 10px;cursor:pointer;font-size:13px;min-height:36px}
