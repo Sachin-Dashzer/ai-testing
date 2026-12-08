@@ -438,9 +438,9 @@ function vToday(){
   const shown=F[todayF]||onMe;
   /* Team work that needs him today: not sent yet, late, or due today. The rest is in People and in All-time. */
   const tmNow=tmAll.filter(m=>m.sent===false||late(m)||(m.date&&m.date<=T));
-  /* Do first is the day's urgent work whoever holds it – All-time already has the team in `shown`. */
-  const tmHot=todayF==="all"?tmNow.filter(m=>late(m)||m.p==="P1"):[];
-  const first=[...shown.filter(m=>late(m)||m.p==="P1"),...tmHot].sort(ord),then=shown.filter(m=>!(late(m)||m.p==="P1"));
+  /* Do first is only his own urgent work – the team's sits under "With the team" */
+  const first=shown.filter(m=>!isTeam(m)&&(late(m)||m.p==="P1")).sort(ord);
+  const fid=new Set(first.map(m=>m.id)),then=shown.filter(m=>!fid.has(m.id));
   const dn=doneTodayN();
 
   const sub=[onMe.length?onMe.length+" on you":"",first.length?"<b>"+first.length+" to do first</b>":"",
@@ -497,7 +497,7 @@ function ccard(b){
   const hot=me.filter(m=>m.p==="P1"||late(m)).length+tm.filter(late).length;
   const ev=E.filter(e=>e.area===n&&e.date>=T).sort((a,c)=>a.date.localeCompare(c.date))[0];
   const rec=x.filter(m=>!isOut(m)).reduce((s,m)=>s+amtOf(m),0),pay=x.filter(isOut).reduce((s,m)=>s+amtOf(m),0);
-  const cnt=me.length+wt.length+tm.length,isO=ccIsOpen(n,hot>0);
+  const cnt=me.length+wt.length+tm.length,isO=openC.has(n);
   const line=cnt?[me.length?me.length+" on me":"",wt.length?wt.length+" waiting":"",tm.length?tm.length+" with team":"",lt.length?lt.length+" later":""].filter(Boolean).join(" · "):(lt.length?lt.length+" later":"Nothing open");
   const extra=[ev?esc(fmtW(ev.date))+" · "+esc(ev.title):"",rec?(/potential/i.test(n)?lakh(rec)+" in pipeline":lakh(rec)+" to recover"):"",pay?lakh(pay)+" to pay":""].filter(Boolean).join(" · ");
   const byP=[...by(tm,m=>m.with)];
@@ -514,18 +514,22 @@ const isPipe=m=>/potential/i.test(m.area||"");
 const mSum=a=>a.reduce((s,m)=>s+amtOf(m),0);
 const mSrt=a=>a.slice().sort((x,y)=>(late(y)-late(x))||((x.p==="P1"?0:1)-(y.p==="P1"?0:1))||amtOf(y)-amtOf(x));
 const mSec=(cls,title,arr,sub)=>`<div class="tsec ${cls}"><div class="tsh"><span>${title}</span><i>${lakh(mSum(arr))} · ${arr.length}</i></div>${sub?`<p class="hint" style="margin:-2px 2px 6px">${sub}</p>`:""}${arr.length?mSrt(arr).map(m=>miniRow(m,{lead:1})).join(""):'<div class="hint" style="padding:6px 2px">Nothing here.</div>'}</div>`;
+/* The totals strip and the "whose money" rows live here once, so the Money page and Glance's
+   money lens show the same figures in the same shapes instead of two designs for one set of numbers. */
+const mTot=(rec,pay)=>`<div class="ctot" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b class="r">${lakh(mSum(rec))}</b><span>to recover · ${rec.length}</span></div><div><b>${lakh(mSum(pay))}</b><span>to pay out · ${pay.length}</span></div></div>`;
+const mBooks=all=>{const bk=[...by(all,m=>m.book||"Mine – personal")];if(bk.length<2)return "";
+  return `<div class="tsec"><div class="tsh"><span>Whose money</span><i>${bk.length} book${bk.length>1?"s":""}</i></div>${bk
+    .map(([n,x])=>[n,x.filter(m=>!isOut(m)),x.filter(isOut)])
+    .sort((a,c)=>mSum(c[1])+mSum(c[2])-mSum(a[1])-mSum(a[2]))
+    .map(([n,r,pp])=>`<div class="cup"><span class="cd2">${esc(n)}</span><span>${r.length?lakh(mSum(r))+" to recover":""}${r.length&&pp.length?" · ":""}${pp.length?lakh(mSum(pp))+" to pay out":""}</span></div>`).join("")}</div>`};
 function vMoney(){
-  const all=M.filter(m=>open(m)&&/^money$/i.test(String(m.area||"").trim()));
+  const all=M.filter(m=>open(m)&&isMoney(m));
   const rec=all.filter(m=>!isOut(m)),pay=all.filter(isOut);
-  const done=M.filter(m=>m.status==="done"&&/^money$/i.test(String(m.area||"").trim())&&String(m.updated||"").slice(0,7)===T.slice(0,7));
-  return `<div class="ctot" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b class="r">${lakh(mSum(rec))}</b><span>to recover · ${rec.length}</span></div><div><b>${lakh(mSum(pay))}</b><span>to pay out · ${pay.length}</span></div></div>
+  const done=M.filter(m=>m.status==="done"&&isMoney(m)&&String(m.updated||"").slice(0,7)===T.slice(0,7));
+  return `${mTot(rec,pay)}
   ${mSec("hot","To recover",rec,"Fees and dues to collect – most urgent and biggest first.")}
   ${mSec("","To pay out",pay,"Payments you owe or must pass on.")}
-  ${(()=>{const bk=[...by(all,m=>m.book||"Mine – personal")];if(bk.length<2)return "";
-    return `<div class="tsec"><div class="tsh"><span>Whose money</span><i>${bk.length} book${bk.length>1?"s":""}</i></div>${bk
-      .map(([n,x])=>[n,x.filter(m=>!isOut(m)),x.filter(isOut)])
-      .sort((a,c)=>mSum(c[1])+mSum(c[2])-mSum(a[1])-mSum(a[2]))
-      .map(([n,r,pp])=>`<div class="cup"><span class="cd2">${esc(n)}</span><span>${r.length?lakh(mSum(r))+" to recover":""}${r.length&&pp.length?" · ":""}${pp.length?lakh(mSum(pp))+" to pay out":""}</span></div>`).join("")}</div>`})()}
+  ${mBooks(all)}
   ${done.length?`<p class="hint" style="margin:4px 2px">Closed this month: ${done.length} · ${lakh(mSum(done))}</p>`:""}
   <div class="bar" style="margin:10px 2px 0"><button class="btn sm" data-addmode="money">+ Add money</button><span class="hint">Or tell the WhatsApp bot: “Explore se ₹40,000 audit fee recover karna hai”.</span></div>`;
 }
@@ -630,16 +634,19 @@ function glTeam(){
   +glF([['data-tab="people"',"People – send and chase"],['data-tab="team"',"All team tasks"]]);
 }
 
-/* Money – what is overdue in either direction, and whose book each figure belongs to. */
+/* Money – the Money page's own blocks, so the same figures read the same way in both places,
+   with Overdue pulled out on top. An overdue entry shows twice: once there, once in its own
+   direction below. That repeat is wanted – Glance is read for what is already late. */
 function glMoney(){
   const all=M.filter(m=>open(m)&&isMoney(m));
-  const rec=all.filter(m=>!isOut(m)),pay=all.filter(isOut),od=mSrt(all.filter(m=>m.date&&m.date<T));
-  const bk=[...by(all,m=>m.book||"Mine – personal")].map(([n,x])=>[n,x.filter(m=>!isOut(m)),x.filter(isOut)])
-   .sort((a,c)=>mSum(c[1])+mSum(c[2])-mSum(a[1])-mSum(a[2]));
-  return (od.length?glSec("hot","Overdue",lakh(mSum(od))+" · "+od.length,glRows(od,{lead:1})):"")
-  +glSec("","Whose money",lakh(mSum(rec))+" in · "+lakh(mSum(pay))+" out",bk.length
-    ?bk.map(([n,r,p])=>glRow('data-tab="money"',lakh(mSum(r)+mSum(p)),"",`<b>${esc(n)}</b><small class="hint">${r.length?lakh(mSum(r))+" to recover":""}${r.length&&p.length?" · ":""}${p.length?lakh(mSum(p))+" to pay out":""}</small>`,r.length+p.length)).join("")
-    :glNone("No money entry is open. Add one on Money, or tell the WhatsApp bot."))
+  const rec=all.filter(m=>!isOut(m)),pay=all.filter(isOut),od=all.filter(m=>m.date&&m.date<T);
+  if(!all.length)return glSec("","Money",0,glNone("No money entry is open. Add one on Money, or tell the WhatsApp bot."))
+    +glF([['data-tab="money"',"Open Money"],['data-addmode="money"',"Add money"]]);
+  return mTot(rec,pay)
+  +(od.length?mSec("hot","Overdue",od,"Past its date, in either direction – clear these first."):"")
+  +mSec(od.length?"":"hot","To recover",rec,"Fees and dues to collect – most urgent and biggest first.")
+  +mSec("","To pay out",pay,"Payments you owe or must pass on.")
+  +mBooks(all)
   +glF([['data-tab="money"',"Open Money"],['data-tab="calendar"',"Calendar"]]);
 }
 
@@ -1687,7 +1694,7 @@ document.addEventListener("click",ev=>{
   if(d.remcopy){const x=team().filter(m=>m.with===d.remcopy&&remDue(m));copy(mixedLink(d.remcopy,x).txt);logSend(d.remcopy,x);return}
   if(d.remskip){const x=team().filter(m=>m.with===d.remskip&&remDue(m));(async()=>{for(const m of x)await write("matters",m.id,{remAt:T},m);toast("Skipped for today.")})();return}
   if(d.cad){const [n,k]=d.cad.split("|");cfgSave({cadence:Object.assign({},CFG.cadence||{},{[n]:+k})},true);return}
-  if(d.cc!==undefined){const n=d.cc;const x=M.filter(m=>open(m)&&inBlock([n,"biz"],m));ccToggle(n,x.some(m=>(m.p==="P1"&&!later(m))||late(m)));render();return}
+  if(d.cc!==undefined){ccToggle(d.cc,false);render();return}
   if(d.pc!==undefined){ccToggle(d.pc,pplHot(d.pc));render();return}
   if(d.tmp!==undefined)return; /* a team row toggles itself; the toggle listener records it */
   if(d.ccall){d.ccall==="shrink"?shrinkAll():expandAll();render();return}
