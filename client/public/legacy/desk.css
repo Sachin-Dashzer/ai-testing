@@ -172,6 +172,7 @@ body.selecting .fab{display:none}
 .sbar{display:flex;justify-content:space-between;align-items:center;margin:0 2px 10px;gap:8px;flex-wrap:wrap}
 .cal{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:14px}
 .calh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}.calh .calmo{font:700 20px var(--sans,inherit);min-width:150px;text-align:center;padding:0 8px}
+.calh .calmo .mshort{display:none}
 .calh button{border:1px solid var(--line);background:var(--panel);border-radius:10px;min-width:40px;height:40px;cursor:pointer;font-size:18px}
 .calh .sp{flex:1}
 .calh .calfs{display:flex;gap:6px}
@@ -196,11 +197,18 @@ body.selecting .fab{display:none}
 .wr .ee{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wr .ee.no{color:var(--muted)}
 .wr .cc3{display:flex;gap:4px;font:600 13px var(--mono)}.wr .cc3 span{border-radius:6px;padding:1px 6px;background:var(--bg)}
 .wr.today{border-color:var(--accent)}
-@media(max-width:600px){.calh .calmo{min-width:0;flex:1;font-size:18px;padding:0 4px}.wr{grid-template-columns:72px minmax(0,1fr) auto}
-  /* Phone: nav keeps row one, the three lenses share row two at equal width - no wrap, no stray button. */
-  .calh{gap:6px}.calh .sp{display:none}
-  .calh .calfs{order:1;flex:1 0 100%;gap:6px}
-  .calh .calfs .calf{flex:1;min-width:0;height:38px;padding:0 6px;font-size:13px}
+@media(max-width:600px){.wr{grid-template-columns:72px minmax(0,1fr) auto}
+  /* The whole header is one line: ‹ Dec 2026 › Tasks Money Meetings. The room comes from the
+     month going short, the arrows going narrow (the 44px touch strip further down keeps them
+     thumb-sized), the spacer collapsing, and the + going - the round + at the bottom right opens
+     the same sheet. Under about 340px the lenses give up padding before anything wraps. */
+  .calh{gap:4px;flex-wrap:nowrap}
+  .calh .sp,.calh [data-addmode]{display:none}
+  .calh .calmo{min-width:0;flex:0 1 auto;font-size:15px;padding:0 2px}
+  .calh .calmo .mlong{display:none}.calh .calmo .mshort{display:inline}
+  .calh button[data-calm="-1"],.calh button[data-calm="1"]{flex:none;min-width:28px;padding:0;font-size:17px}
+  .calh .calfs{flex:1 1 auto;min-width:0;gap:4px;justify-content:flex-end}
+  .calh .calfs .calf{flex:0 1 auto;min-width:0;height:40px;padding:0 6px;font-size:11.5px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* A dot said a day was busy but never what it held, so the grid stopped being readable at a
      glance. Each entry keeps its words - smaller type, its kind's left border, clipped to two
      lines - and the day panel below still carries the full text. */

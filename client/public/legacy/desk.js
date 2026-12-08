@@ -1140,7 +1140,7 @@ function vCal(){
     if(i>=35&&d.slice(0,7)!==calM)break;
     const ev=evOn(d),tk=tkOn(d),mo=moOn(d);const items=[...ev.map(e=>`<span class="cch ${ecls(e)}">${e.time?esc(e.time)+" ":""}${esc(e.title)}</span>`),...tk.map(m=>`<span class="cch tk ${late(m)?"l":""}">${esc(m.title)}</span>`),...mo.map(m=>`<span class="cch mn ${late(m)?"l":""}">${esc(lakh(amtOf(m)))} ${esc(m.contact||m.title)}</span>`)];
     cells+=`<button class="cd ${x.getDay()===0?"su":""} ${d.slice(0,7)!==calM?"out":""} ${d===T?"today":""} ${d===calD?"pick":""}" data-cald="${d}" aria-label="${esc(fmtW(d))}: ${tk.length} tasks, ${ev.length} reminders, ${mo.length} money"><span class="n">${x.getDate()}</span>${items.slice(0,3).join("")}${items.length>3?`<span class="cmore">+${items.length-3}</span>`:""}</button>`}
-  const mName=first.toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+  const mName=first.toLocaleDateString("en-IN",{month:"long",year:"numeric"}),mShort=first.toLocaleDateString("en-IN",{month:"short",year:"numeric"});
   const dev=evOn(calD),dtk=tkOn(calD).sort(ord),dmo=mSrt(moOn(calD));
   const dl=calD<=T?M.filter(m=>open(m)&&late(m)&&m.date<calD&&show(isMoneyArea(m.area)?"money":"task")).sort(ord):[];
   const day=`<div class="panel dayp" id="dayp"><div class="phd"><div><h3>${esc(fmtW(calD))}</h3><small>${esc(rel(calD))}</small></div>
@@ -1155,9 +1155,9 @@ function vCal(){
   const wE=E.filter(e=>e.date>=T&&e.date<=addD(T,6)).length,wT=M.filter(m=>open(m)&&m.date&&m.date>=T&&m.date<=addD(T,6));
   const wTk=wT.filter(m=>!isMoneyArea(m.area)),wMo=wT.filter(m=>isMoneyArea(m.area));
   const past=E.filter(e=>e.date<T).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,15);
-  return `<div class="cal"><div class="calh"><button data-calm="-1" aria-label="Previous month">‹</button><b>${esc(mName)}</b><button data-calm="1" aria-label="Next month">›</button><span class="sp"></span><button data-calm="t" style="padding:0 10px;font-size:14px">Today</button>${[["task","Tasks"],["money","Money"],["meet","Meetings"]].map(([k,l])=>`<button class="calf" data-calf="${k}" aria-pressed="${calF===k}">${l}</button>`).join("")}<button data-addmode="rem" aria-label="Add reminder">+</button></div>
+  return `<div class="cal"><div class="calh"><button data-calm="-1" aria-label="Previous month">‹</button><button class="calmo" data-calm="t" aria-label="${esc(mName)} – jump to today"><span class="mlong">${esc(mName)}</span><span class="mshort">${esc(mShort)}</span></button><button data-calm="1" aria-label="Next month">›</button><span class="sp"></span><div class="calfs">${[["task","Tasks"],["money","Money"],["meet","Meetings"]].map(([k,l])=>`<button class="calf" data-calf="${k}" aria-pressed="${calF===k}">${l}</button>`).join("")}</div><button data-addmode="rem" aria-label="Add reminder">+</button></div>
    <div class="cg">${["M","T","W","T","F","S","S"].map((w,i)=>`<div class="wd ${i===6?"su":""}">${w}</div>`).join("")}${cells}</div>
-   <p class="hint" style="margin:8px 2px 0">${calF==="all"?"Tasks, reminders and money, by the day they are due. Tap a day for the three lists below.":`Showing ${calF==="task"?"tasks":calF==="money"?"money":"meetings and reminders"} only – tap that button again for everything.`}</p></div>
+   ${calF==="all"?"":`<p class="hint" style="margin:8px 2px 0">Showing ${calF==="task"?"tasks":calF==="money"?"money":"meetings and reminders"} only – tap that button again for everything.</p>`}</div>
   <div class="cols" style="align-items:start">${day}
    <div class="panel"><div class="phd"><div><h3>Next 7 days</h3><small>${wTk.length} task${wTk.length===1?"":"s"} · ${wE} reminder${wE===1?"":"s"}${wMo.length?" · "+lakh(mSum(wMo))+" money":""}</small></div></div><div class="wk">${wk.join("")}</div></div></div>
   ${past.length?`<details class="more"><summary>Past entries</summary><div class="agenda" style="margin-top:8px">${past.map(evRow).join("")}</div></details>`:""}`;
