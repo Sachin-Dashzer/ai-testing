@@ -417,7 +417,7 @@ function teamSec(un,only){
    .sort((a,c)=>c.lt-a.lt||c.td-a.td||c.x.length-a.x.length);
   const lt=ppl.reduce((s,p)=>s+p.lt,0);
   return `<div class="tsec t"><div class="tsh"><span>With the team${only?" – today":""}</span><span class="rph"><i>${all.length}${only?" due now":" open"}${lt?` · <b style="color:var(--bad)">${lt} late</b>`:""}</i>${ccBar()}</span></div>
-   ${ppl.map(p=>{const sx=p.x.filter(m=>m.sent!==false),w=sx.length?mixedLink(p.n,sx):{};const k="P:"+p.n,isO=ccIsOpen(k,p.lt>0||p.ns>0);return `<details class="tmp" data-tmp="${esc(p.n)}" data-tk="${esc(k)}" ${isO?"open":""}><summary><span class="tmn"><span class="tmt"><b>${esc(p.n)}</b><span class="tmc"><span class="ch2">${p.x.length}</span>${p.lt?`<span class="ch2 l">${p.lt} late</span>`:""}${p.td?`<span class="ch2 d">${p.td} today</span>`:""}${p.ns?`<span class="ch2 n">${p.ns} not sent</span>`:""}</span></span><span class="tmq">${esc(p.x[0].title)}${p.x[0].date?` · <span class="${late(p.x[0])?"lt":""}">${esc(fmtD(p.x[0].date))}</span>`:""}${p.x.length>1?` <i>+${p.x.length-1} more</i>`:""}</span></span>${sx.length?`<button class="ib gdn" data-gotreply="${esc(p.n)}" title="${esc(p.n)} says done – close tasks" aria-label="${esc(p.n)} says done – close tasks">✓</button>`:""}${w.href?`<a class="ib wa" href="${esc(w.href)}" data-remind="${esc(p.n)}" title="Chase ${esc(p.n)} on WhatsApp" aria-label="Chase ${esc(p.n)} on WhatsApp">${IC.wa}</a>`:""}<span class="ib tmar" aria-hidden="true">▾</span></summary>
+   ${ppl.map(p=>{const sx=p.x.filter(m=>m.sent!==false),w=sx.length?mixedLink(p.n,sx):{};const k="P:"+p.n,isO=ccIsOpen(k);return `<details class="tmp" data-tmp="${esc(p.n)}" data-tk="${esc(k)}" ${isO?"open":""}><summary><span class="tmn"><span class="tmt"><b>${esc(p.n)}</b><span class="tmc"><span class="ch2">${p.x.length}</span>${p.lt?`<span class="ch2 l">${p.lt} late</span>`:""}${p.td?`<span class="ch2 d">${p.td} today</span>`:""}${p.ns?`<span class="ch2 n">${p.ns} not sent</span>`:""}</span></span><span class="tmq">${esc(p.x[0].title)}${p.x[0].date?` · <span class="${late(p.x[0])?"lt":""}">${esc(fmtD(p.x[0].date))}</span>`:""}${p.x.length>1?` <i>+${p.x.length-1} more</i>`:""}</span></span>${sx.length?`<button class="ib gdn" data-gotreply="${esc(p.n)}" title="${esc(p.n)} says done – close tasks" aria-label="${esc(p.n)} says done – close tasks">✓</button>`:""}${w.href?`<a class="ib wa" href="${esc(w.href)}" data-remind="${esc(p.n)}" title="Chase ${esc(p.n)} on WhatsApp" aria-label="Chase ${esc(p.n)} on WhatsApp">${IC.wa}</a>`:""}<span class="ib tmar" aria-hidden="true">▾</span></summary>
     <div class="tml">${p.x.map(m=>miniRow(m,{})).join("")}</div></details>`}).join("")}
    ${un?`<button class="lat" data-tab="people">${un} new task${un>1?"s":""} not sent yet – open People to send</button>`:""}</div>`;
 }
@@ -480,7 +480,7 @@ function vToday(){
 
   const sun=parse(T).getDay()===0;
   const wk=addD(T,-6),doneW=W().filter(m=>m.status==="done"&&m.updated&&m.updated.slice(0,10)>=wk).length,stl=W().filter(stale).length;
-  const review=`<details class="tsec rv" ${sun?"open":""}><summary><b>Weekly review</b> <span class="hint">${sun?"– it's Sunday, 20 minutes":"– do it on Sunday"}</span></summary>
+  const review=`<details class="tsec rv"><summary><b>Weekly review</b> <span class="hint">${sun?"– it's Sunday, 20 minutes":"– do it on Sunday"}</span></summary>
    <div class="stats4" style="margin:10px 0"><div><b>${doneW}</b><span>done this week</span></div><div><b style="color:var(--bad)">${W().filter(late).length}</b><span>late</span></div><div><b style="color:var(--warn)">${stl}</b><span>no update 10+ days</span></div><div><b>${un}</b><span>not sent</span></div></div>
    <ol class="steps"><li>Empty your head into the + button – everything not yet written down.</li><li>Go through late tasks: new date, hand over, or delete.</li><li>Open People: send what's unsent, remind who's quiet.</li><li>Check Money: chase the two biggest recoveries.</li><li>Look at next week in Calendar.</li></ol>
    <button class="btn ghost sm" data-tab="all">See all tasks, late and stale</button></details>`;
@@ -494,13 +494,14 @@ function vToday(){
   <div class="brf"><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button><span>Brief to my WhatsApp</span><a class="btn ghost sm" href="${esc(waTo(my,msgBrief()))}">Morning</a><a class="btn ghost sm" href="${esc(waTo(my,msgWrap()))}">Evening wrap</a></div>`;
 }
 let openC=new Set((()=>{try{return JSON.parse(localStorage.getItem("ad.openC")||"[]")}catch(e){return[]}})());
-/* A card is open when it is in openC, or when nothing was said about it and it is hot. "!name" = shut on purpose. */
+/* A card is open only when it is in openC - that is, only when it was opened by hand. Nothing
+   opens itself, however urgent it looks; openC is the whole state. */
 const ccSave=()=>{try{localStorage.setItem("ad.openC",JSON.stringify([...openC]))}catch(e){}};
-const ccIsOpen=(k,hot)=>openC.has(k)||(!openC.has("!"+k)&&!!hot);
-const ccToggle=(k,hot)=>{const o=ccIsOpen(k,hot);openC.delete(k);openC.delete("!"+k);if(!o)openC.add(k);else if(hot)openC.add("!"+k);ccSave()};
+const ccIsOpen=k=>openC.has(k);
+const ccToggle=k=>{openC.has(k)?openC.delete(k):openC.add(k);ccSave()};
 const ccKeys=()=>tab==="people"?pplKeys():tab==="today"?[...new Set(team().map(m=>"P:"+m.with))]:BLOCKS().map(b=>b[0]);
-const shrinkAll=()=>{ccKeys().forEach(k=>{openC.delete(k);openC.add("!"+k)});ccSave()};
-const expandAll=()=>{ccKeys().forEach(k=>{openC.delete("!"+k);openC.add(k)});ccSave()};
+const shrinkAll=()=>{ccKeys().forEach(k=>openC.delete(k));ccSave()};
+const expandAll=()=>{ccKeys().forEach(k=>openC.add(k));ccSave()};
 const ccBar=()=>`<span class="sectbtn"><button class="btn ghost sm" data-ccall="shrink">Shrink all</button><button class="btn ghost sm" data-ccall="expand">Expand all</button></span>`;
 function clientScore(b){const x=M.filter(m=>open(m)&&inBlock(b,m));return x.filter(m=>m.p==="P1"&&!later(m)).length*3+x.filter(late).length*4+x.filter(m=>!later(m)).length*0.1}
 function ccard(b){
@@ -509,7 +510,7 @@ function ccard(b){
   const hot=me.filter(m=>m.p==="P1"||late(m)).length+tm.filter(late).length;
   const ev=E.filter(e=>e.area===n&&e.date>=T).sort((a,c)=>a.date.localeCompare(c.date))[0];
   const rec=x.filter(m=>!isOut(m)).reduce((s,m)=>s+amtOf(m),0),pay=x.filter(isOut).reduce((s,m)=>s+amtOf(m),0);
-  const cnt=me.length+wt.length+tm.length,isO=openC.has(n);
+  const cnt=me.length+wt.length+tm.length,isO=ccIsOpen(n);
   const line=cnt?[me.length?me.length+" on me":"",wt.length?wt.length+" waiting":"",tm.length?tm.length+" with team":"",lt.length?lt.length+" later":""].filter(Boolean).join(" · "):(lt.length?lt.length+" later":"Nothing open");
   const extra=[ev?esc(fmtW(ev.date))+" · "+esc(ev.title):"",rec?(/potential/i.test(n)?lakh(rec)+" in pipeline":lakh(rec)+" to recover"):"",pay?lakh(pay)+" to pay":""].filter(Boolean).join(" · ");
   const byP=[...by(tm,m=>m.with)];
@@ -845,13 +846,12 @@ async function goingTo(e){if(!db)return;await write("netev",e.id,{status:"Going"
   if(e.date&&!E.some(x=>x.netId===e.id))await db.collection("events").add({title:e.title,date:e.date,time:"",type:"Meeting",area:"",where:[e.venue,e.city].filter(Boolean).join(", "),notes:(e.why||"")+(e.link?" · "+e.link:""),netId:e.id,updated:new Date().toISOString()});
   toast("Going – added to your Calendar.")}
 const pplKeys=()=>[...new Set([...team().map(m=>m.with),...waitL().map(m=>m.wait)])].filter(Boolean).map(n=>"P:"+n);
-const pplHot=(k)=>{const n=String(k).replace(/^P:/,"");return team().concat(waitL()).some(m=>(m.with===n||m.wait===n)&&(m.sent===false||late(m)||remDue(m)))};
 function vPeople(){
   const names=[...new Set([...team().map(m=>m.with),...waitL().map(m=>m.wait)])];
   const unc=n=>team().filter(m=>m.with===n&&m.sent===false).length,tc=n=>team().filter(m=>m.with===n).length;
   const card=n=>{const x=team().filter(m=>m.with===n),un=x.filter(m=>m.sent===false),pr=x.filter(m=>m.sent!==false),wt=waitL().filter(m=>m.wait===n),p=phone(n);
     const w=un.length?waLink(n,un):null,r=pr.length?mixedLink(n,pr):null;
-    const k="P:"+n,isO=ccIsOpen(k,pplHot(k));
+    const k="P:"+n,isO=ccIsOpen(k);
     return `<div class="pc ${isO?"":"calm"}"><div class="pch"><button class="av" data-pc="${esc(k)}" aria-expanded="${isO}" aria-label="${isO?"Shrink":"Expand"} ${esc(n)}">${esc(n.replace(/^CA /,"").slice(0,1))}</button><button class="pn" data-pc="${esc(k)}" aria-expanded="${isO}"><b>${esc(n)} <span class="cv">${isO?"▾":"▸"}</span></b><small>${x.length} open${un.length?" · "+un.length+" not sent":""}${x.filter(late).length?" · "+x.filter(late).length+" late":""} · ${esc(remindedAgo(n))}</small></button>
      ${un.length?(w.href?`<a class="btn wa sm" href="${esc(w.href)}" data-sentall="${esc(n)}">Send ${un.length}</a>`:`<button class="btn ghost sm" data-copyall="${esc(n)}">Copy ${un.length}</button>`):""}${r&&r.href?`<a class="btn ghost sm" href="${esc(r.href)}" data-remind="${esc(n)}">Remind</a>`:""}${pr.length?`<button class="btn ghost sm" data-gotreply="${esc(n)}">✓ Got reply</button>`:""}</div>
      ${!isO?"":`${pr.length?`<div class="rinfo"><span>🔔 ${esc(remindedAgo(n))}${remHist(n).length?" · "+remHist(n).length+" reminder"+(remHist(n).length>1?"s":"")+" so far":""} · next ${esc(nextRem(n))}</span><span class="cadb"><button data-cad="${esc(n)}|${({1:2,2:3,3:7,7:1})[cad(n)]||2}" title="Tap to change how often">every ${cad(n)}d ↻</button></span>${remHist(n).length?`<small>History: ${remHist(n).slice(0,6).map(d=>esc(fmtD(d))).join(", ")}</small>`:""}</div>`:""}
@@ -861,7 +861,7 @@ function vPeople(){
        return dn.length?`<div class="tsh"><span>Recently done</span><i>${M.filter(m=>m.status==="done"&&m.with===n).length}</i></div>${dn.map(m=>miniRow(m,{area:1,note:1})).join("")}`:""})()}
      ${p?"":`<div style="display:flex;gap:6px;align-items:center;margin-top:8px"><input data-ph="${esc(n)}" inputmode="numeric" placeholder="WhatsApp number – 91XXXXXXXXXX" style="max-width:260px" aria-label="WhatsApp number for ${esc(n)}"><button class="btn sm" data-saveph="${esc(n)}">Save</button></div>`}`}</div>`};
   const my=String(CFG.myph||"").replace(/\D/g,"");
-  return `${remPanel()}<div class="bar" style="justify-content:flex-end">${ccBar()}<button class="btn ghost sm" data-st="done">Done tasks${(()=>{const k=M.filter(m=>m.status==="done").length;return k?` · ${k}`:""})()}</button><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button></div>${names.length?names.sort((a,c)=>unc(c)-unc(a)||tc(c)-tc(a)).map(card).join(""):'<div class="empty">Nobody owes you anything right now. Give a task on Today with “Name: …”.</div>'}
+  return `${remPanel()}<div class="bar barend">${ccBar()}<button class="btn ghost sm" data-st="done">Done tasks${(()=>{const k=M.filter(m=>m.status==="done").length;return k?` · ${k}`:""})()}</button><button class="btn ${selMode?"":"ghost"} sm" data-selmode="1">${selMode?"Cancel select":"Select several"}</button></div>${names.length?names.sort((a,c)=>unc(c)-unc(a)||tc(c)-tc(a)).map(card).join(""):'<div class="empty">Nobody owes you anything right now. Give a task on Today with “Name: …”.</div>'}
   <div class="pc" style="border-left-color:var(--accent)"><div class="pch"><span class="pn"><b>Your own briefs</b><small>${my?"opens your own chat":"add your number to open your own chat"}</small></span></div>
    <div class="bar" style="margin:8px 0 0"><a class="btn wa sm" href="${esc(waTo(my,msgBrief()))}">${IC.wa} Morning brief</a><a class="btn wa sm" href="${esc(waTo(my,msgWrap()))}">${IC.wa} Evening wrap</a><button class="btn ghost sm" data-tab="msg">All message types</button></div>
    ${my?"":`<div style="display:flex;gap:6px;align-items:center;margin-top:8px"><input id="myph" inputmode="numeric" placeholder="Your number – 91XXXXXXXXXX" style="max-width:240px" aria-label="Your WhatsApp number"><button class="btn sm" id="saveMy">Save</button></div>`}</div>`;
@@ -953,8 +953,10 @@ document.addEventListener("dragstart",e=>{const t=e.target.closest&&e.target.clo
 document.addEventListener("dragover",e=>{const t=e.target.closest&&e.target.closest("[data-drag]");if(!t||!dragN)return;e.preventDefault();document.querySelectorAll(".tile.over").forEach(x=>x.classList.remove("over"));t.classList.add("over")});
 document.addEventListener("drop",e=>{const t=e.target.closest&&e.target.closest("[data-drag]");if(!t||!dragN)return;e.preventDefault();if(t.dataset.drag!==dragN)moveBlock(dragN,t.dataset.drag);dragN=""});
 document.addEventListener("dragend",()=>{dragN="";document.querySelectorAll(".tile.dragging,.tile.over").forEach(x=>x.classList.remove("dragging","over"))});
-let shut=new Set();try{shut=new Set(JSON.parse(localStorage.getItem("ad.shut")||"[]"))}catch(e){}
-function cell(id,title,sub,cls,body,count){const c=shut.has(id);
+/* Which panels are OPEN - shut is the default, so the set holds what was opened by hand.
+   New key: "ad.shut" held the opposite, and reusing it would have inverted every saved panel. */
+let opened=new Set();try{opened=new Set(JSON.parse(localStorage.getItem("ad.openp")||"[]"))}catch(e){}
+function cell(id,title,sub,cls,body,count){const c=!opened.has(id);
   return `<div class="panel ${cls} ${c?"shut":""}"><button class="ch" data-coll="${esc(id)}" aria-expanded="${!c}"><span class="phd" style="margin:0"><span><h3 style="display:inline">${title}</h3> <span class="cv">${c?"▸ show":""}</span><br><small>${sub}</small></span><span class="big">${count}</span></span></button>${body}</div>`}
 function vBlock(b){
   const n=b[0],x=M.filter(m=>inBlock(b,m)),o=x.filter(open),q=quad(b,o);
@@ -976,7 +978,7 @@ function vBlock(b){
    <div class="mxh team"><h3>${isP?"On "+esc(n):"On team"}<small>${q.tm.length} open${isP?" · "+esc(remindedAgo(n)):""}</small></h3><div style="display:flex;gap:6px">${isP?sendAllHdr(n,un):""}${rem&&rem.href?`<a class="btn ghost sm" href="${esc(rem.href)}" data-remind="${esc(n)}">Remind</a>`:""}</div></div>
    <div style="grid-column:1/-1">${cell(id("tm"),"Tasks",isP?"assigned to "+esc(n)+" – not sent first":"assigned to the team, by person","pcard",teamBody(q.tm,"Nothing assigned."),q.tm.length)}</div>
   </div>
-  ${(()=>{const lt=o.filter(later).sort((a,c)=>a.date.localeCompare(c.date));return lt.length?`<details class="more" open><summary>⏳ Follow-ups later · ${lt.length}</summary><div style="margin-top:8px">${list(lt,{kind:1,move:1})}</div></details>`:""})()}
+  ${(()=>{const lt=o.filter(later).sort((a,c)=>a.date.localeCompare(c.date));return lt.length?`<details class="more"><summary>⏳ Follow-ups later · ${lt.length}</summary><div style="margin-top:8px">${list(lt,{kind:1,move:1})}</div></details>`:""})()}
   ${hold.length?`<div class="grp"><span>On hold · ${hold.length}</span></div>${list(hold,{kind:1})}`:""}
   ${recent.length?`<details class="more"><summary>Recently done · ${recent.length}</summary><div style="margin-top:8px">${list(recent,{nostale:1})}</div></details>`:""}`;
 }
@@ -1167,7 +1169,7 @@ function vAll(){
   const q=allF.q.toLowerCase();
   const x=M.filter(m=>(!isMoney(m)||/^money$/i.test(allF.a||""))&&(allF.st==="late"?late(m):allF.st==="stale"?stale(m):allF.st==="all"?true:m.status===allF.st)&&(!allF.a||m.area===allF.a)&&(!q||[m.title,m.next,m.contact,m.with,m.notes].join(" ").toLowerCase().includes(q)));
   const wk=addD(T,-6),doneW=W().filter(m=>m.status==="done"&&m.updated&&m.updated.slice(0,10)>=wk).length,st=W().filter(stale).length;
-  const review=`<details class="panel more" ${allF.st==="stale"?"open":""}><summary>Weekly review – 20 minutes on Sunday</summary>
+  const review=`<details class="panel more"><summary>Weekly review – 20 minutes on Sunday</summary>
    <div class="stats4" style="margin-top:10px"><div><b>${doneW}</b><span>done this week</span></div><div><b style="color:var(--bad)">${W().filter(late).length}</b><span>late</span></div><div><b style="color:var(--warn)">${st}</b><span>no update 10+ days</span></div><div><b>${team().length}</b><span>with team</span></div></div>
    <ol class="steps"><li>Empty your head into the box on My tasks – everything not yet written down.</li><li>Go through <button class="btn ghost sm" data-st="late">Late</button> – give each a new date, or drop it.</li><li>Go through <button class="btn ghost sm" data-st="stale">Stale</button> – for each: do it, hand it over, put on hold, or delete.</li><li>Open Team tasks – Ask status from each person with work pending.</li><li>Check next week on the Calendar and set Monday's top 3.</li></ol></details>`;
   return review+`<div class="bar"><input id="q" type="search" placeholder="Search task, person, note…" value="${esc(allF.q)}" style="max-width:320px">
@@ -1437,7 +1439,7 @@ function taskSheet(m){
   <div class="tdate"><button type="button" data-clr="1">No date</button><button type="button" data-plus="0">Today</button>${[["Tomorrow",1],["+3 days",3],["+1 week",7]].map(([t,n])=>`<button type="button" data-plus="${n}">${t}</button>`).join("")}<input id="f_date" type="date" value="${esc(cur.date||"")}" aria-label="Date"></div>
   <p class="hint" id="f_dhint" style="margin:6px 2px 0"></p>
   ${tl.length?`<span class="lbl">History</span><ul class="tl">${hist.slice(0,3).join("")}</ul>${tl.length>3?`<details class="more"><summary>Older · ${tl.length-3}</summary><ul class="tl" style="margin-top:6px">${hist.slice(3,20).join("")}</ul></details>`:""}`:""}
-  <details class="more" ${isNew?"open":""}><summary>Area · contact & mobile · repeat · alert · hold</summary>
+  <details class="more"><summary>Area · contact & mobile · repeat · alert · hold</summary>
    <div class="two"><div><label class="lbl" for="f_area">Area</label><select id="f_area">${[...new Set([...AREAS(),"Growth","Potential Work",cur.area].filter(Boolean))].map(a=>`<option ${a===cur.area?"selected":""}>${esc(a)}</option>`).join("")}</select></div>
    ${mny?"":`<div><label class="lbl" for="f_amt">Amount (₹)</label><input id="f_amt" inputmode="numeric" value="${esc(cur.amt||"")}" placeholder="e.g. 70000"></div>`}
    <div><label class="lbl" for="f_contact">Contact</label><input id="f_contact" value="${esc(cur.contact||"")}" placeholder="who to call"></div>
@@ -1713,8 +1715,8 @@ document.addEventListener("click",ev=>{
   if(d.remcopy){const x=team().filter(m=>m.with===d.remcopy&&remDue(m));copy(mixedLink(d.remcopy,x).txt);logSend(d.remcopy,x);return}
   if(d.remskip){const x=team().filter(m=>m.with===d.remskip&&remDue(m));(async()=>{for(const m of x)await write("matters",m.id,{remAt:T},m);toast("Skipped for today.")})();return}
   if(d.cad){const [n,k]=d.cad.split("|");cfgSave({cadence:Object.assign({},CFG.cadence||{},{[n]:+k})},true);return}
-  if(d.cc!==undefined){ccToggle(d.cc,false);render();return}
-  if(d.pc!==undefined){ccToggle(d.pc,pplHot(d.pc));render();return}
+  if(d.cc!==undefined){ccToggle(d.cc);render();return}
+  if(d.pc!==undefined){ccToggle(d.pc);render();return}
   if(d.tmp!==undefined)return; /* a team row toggles itself; the toggle listener records it */
   if(d.ccall){d.ccall==="shrink"?shrinkAll():expandAll();render();return}
   if(d.tf){todayF=d.tf;render();return}
@@ -1788,7 +1790,7 @@ document.addEventListener("click",ev=>{
   if(d.newblock){newBlockSheet(d.newblock);return}
   if(d.delb){deleteBlockSheet(d.delb);return}
   if(d.mvb){const [nm,dir]=d.mvb.split("|");moveBlock(nm,+dir);return}
-  if(d.coll){shut.has(d.coll)?shut.delete(d.coll):shut.add(d.coll);try{localStorage.setItem("ad.shut",JSON.stringify([...shut]))}catch(e){}render();return}
+  if(d.coll){opened.has(d.coll)?opened.delete(d.coll):opened.add(d.coll);try{localStorage.setItem("ad.openp",JSON.stringify([...opened]))}catch(e){}render();return}
   if(d.copytxt){copy(d.copytxt);return}
   if(d.selmode!==undefined){selMode=!selMode;sel.clear();render();return}
   if(d.sel){sel.has(d.sel)?sel.delete(d.sel):sel.add(d.sel);render();return}

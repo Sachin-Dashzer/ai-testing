@@ -473,3 +473,94 @@ details.more summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--m
 .rpw{margin-top:8px}.rpw textarea{width:100%}
 .rpy{font-size:13px;color:var(--good);margin-top:6px;white-space:pre-wrap}
 .btn.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
+
+/* ===== Today on a phone =====
+   Three things the 390px render got wrong, fixed in the existing tokens and nothing else.
+   The side padding is repeated rather than tokenised because .wrap sets it the same way. */
+@media(max-width:600px){
+  /* A section heading, its count and the shrink/expand pair shared one unwrapping row, so
+     "With the team – today" was crushed to "WITH THE" and "Expand all" was cut off the screen. */
+  .tsh{flex-wrap:wrap;gap:2px 10px}
+  .rph{flex-wrap:wrap;gap:6px 8px}
+  .tsh .sectbtn{margin-left:auto}
+
+  /* Six filter chips wrapped to two rows and pushed the first task down the screen. One row
+     that scrolls sideways instead, bleeding into the page margin so a half-chip shows there
+     is more; the page itself never scrolls sideways (body is overflow-x:clip). */
+  .hcs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;
+    scrollbar-width:none;-ms-overflow-style:none;
+    margin-inline:calc(-1*max(16px,env(safe-area-inset-left,0px))) calc(-1*max(16px,env(safe-area-inset-right,0px)));
+    padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));
+    padding-block:2px}
+  .hcs::-webkit-scrollbar{display:none}
+  .hc{flex:none;scroll-snap-align:start}
+}
+@media(max-width:430px){
+  /* Four 28px round actions held ~150px of a 390px row, so titles broke to three lines and the
+     chips under them orphaned. The title now takes the full width and the actions sit on their
+     own line, thumb-side. Only the stacked lists, which already size to their content. */
+  .tsec .mr.hasact,.ccb .mr.hasact,.pc .mr.hasact{grid-template-columns:26px minmax(0,1fr)}
+  .tsec .mr.hasact>.mb,.ccb .mr.hasact>.mb,.pc .mr.hasact>.mb{padding-bottom:1px}
+  .tsec .mr.hasact>.ibs,.ccb .mr.hasact>.ibs,.pc .mr.hasact>.ibs{grid-column:2;justify-self:end;gap:10px;padding:0 4px 5px 0}
+}
+
+/* ===== The other pages on a phone =====
+   Same three faults as Today, found by looking at each page at 390px. */
+
+/* People: this toolbar is right-aligned, which reads fine as one row on a desktop but sends
+   every wrapped row drifting right on a phone. Was an inline style on the element. */
+.barend{justify-content:flex-end}
+
+@media(max-width:600px){
+  /* Board: "By urgency" shared one unwrapping row with Shrink all, Expand all and Edit blocks,
+     so the heading was squeezed to two crushed lines and the buttons ran to the edge. */
+  .sect.sectrow{flex-wrap:wrap;justify-content:flex-start}
+  .sect.sectrow>span:first-child{flex:0 0 100%}
+  /* Left edge beats a ragged right one once the row wraps. */
+  .barend{justify-content:flex-start}
+}
+
+@media(max-width:430px){
+  /* Calendar: a month grid gives each day about 47px, so event titles broke mid-word into
+     "Connec t..." and "Lakwin der...". The grid's job on a phone is to show which days carry
+     something; the page already says "Tap a day for the three lists below", and that is where
+     the titles are readable. So each entry becomes a dot in the colour its kind already has.
+     The colours are restated rather than inherited from each kind's left border, so that the
+     dot is a dot and not a border pretending to be one.
+     The cell's aria-label already counts tasks, reminders and money for a screen reader. */
+  .cd{flex-flow:row wrap;align-content:flex-start;align-items:center;gap:4px;min-height:56px;padding:5px 3px}
+  .cd .n{flex:0 0 100%}
+  .cd .cch{flex:none;width:9px;height:9px;min-height:0;padding:0;font-size:0;line-height:0;
+    border:0;border-radius:50%;overflow:hidden;background:var(--accent)}
+  .cd .cch.hr{background:#5B3FB5}
+  .cd .cch.vi,.cd .cch.mn{background:var(--team)}
+  .cd .cch.tk{background:var(--muted)}
+  .cd .cch.tk.l{background:var(--bad)}
+  .cd .cmore{padding-left:1px;font-size:10px}
+}
+
+/* Every small control on a phone: the audit found .btn.sm at 34px, the filter chips at 33 and
+   the header buttons at 35-38, all under the 44px a thumb needs. Drawing them at 44 would make
+   a toolbar of six buttons shout, so the visual grows only a little and an invisible 44x44 strip
+   centred on each carries the rest. Buttons sit in rows with 8px gaps, so the 2-4px of overhang
+   never reaches a neighbour. */
+@media(max-width:600px){
+  .btn.sm{min-height:40px}
+  .hc{min-height:38px}
+  .btn.sm,.hc{position:relative}
+  .btn.sm::after,.hc::after{content:"";position:absolute;left:50%;top:50%;
+    transform:translate(-50%,-50%);width:max(100%,44px);height:44px}
+}
+
+/* The round icon buttons shipped at four sizes (22, 28, 34, 36, 40) and as small as a 3px gap
+   apart. On a phone they settle at 34 with a 10px gap, so the pitch is exactly 44: each one
+   carries a 44x44 hit area that meets its neighbour's and never overlaps it. Drawn size stays
+   quiet on purpose - four circles at 44 outweigh the task title they belong to. The setup
+   page's 22px row-delete is left alone; it sits among full-size controls. */
+@media(max-width:600px){
+  .ibs{gap:10px}
+  .ibs .ib,.tmp .ib,.tacts .ib{position:relative}
+  .ibs .ib{width:34px;height:34px}
+  .ibs .ib::after,.tmp .ib::after,.tacts .ib::after{content:"";position:absolute;left:50%;top:50%;
+    transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%}
+}
