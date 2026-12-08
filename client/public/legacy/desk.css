@@ -201,17 +201,12 @@ body.selecting .fab{display:none}
   .calh{gap:6px}.calh .sp{display:none}
   .calh .calfs{order:1;flex:1 0 100%;gap:6px}
   .calh .calfs .calf{flex:1;min-width:0;height:38px;padding:0 6px;font-size:13px}
-  /* A day cell is about 77px here and under, too narrow for any title: each entry is a dot in
-     its kind's colour, and the day panel below carries the words. The cell's aria-label
-     already counts its tasks, reminders and money for a screen reader. */
-  .cd{flex-flow:row wrap;align-content:flex-start;align-items:center;gap:4px;min-height:56px;padding:5px 3px}
-  .cd .n{flex:0 0 100%}
-  .cd .cch{flex:none;width:9px;height:9px;min-height:0;padding:0;font-size:0;line-height:0;
-    border:0;border-radius:50%;overflow:hidden;background:var(--accent)}
-  .cd .cch.hr{background:#5B3FB5}
-  .cd .cch.vi,.cd .cch.mn{background:var(--team)}
-  .cd .cch.tk{background:var(--muted)}
-  .cd .cch.tk.l{background:var(--bad)}
+  /* A dot said a day was busy but never what it held, so the grid stopped being readable at a
+     glance. Each entry keeps its words - smaller type, its kind's left border, clipped to two
+     lines - and the day panel below still carries the full text. */
+  .cd{min-height:78px}
+  .cch{font-size:10px}
+  .cch.tk,.cch.mn{-webkit-line-clamp:2}
   /* Say the whole thing over two lines instead of cutting it off at one. */
   .wr .ee{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:clip}
 }
@@ -539,18 +534,25 @@ details.more summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--m
      so the heading was squeezed to two crushed lines and the buttons ran to the edge. */
   .sect.sectrow{flex-wrap:wrap;justify-content:flex-start}
   .sect.sectrow>span:first-child{flex:0 0 100%}
+  /* Except "By urgency", whose row is a control strip - heading, Shrink all, Expand all, Edit
+     blocks - and reads as one thing. It keeps a single line: the buttons give up horizontal
+     padding first, and only under ~340px does the heading clip. :has picks it out by its two
+     button groups; every other sectrow carries one and still wraps. */
+  .sect.sectrow:has(.sectbtn+.sectbtn){flex-wrap:nowrap;gap:6px}
+  .sect.sectrow:has(.sectbtn+.sectbtn)>span:first-child{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sect.sectrow:has(.sectbtn+.sectbtn) .sectbtn{flex:none}
+  .sect.sectrow:has(.sectbtn+.sectbtn) .sectbtn:first-of-type{margin-left:auto}
+  .sect.sectrow:has(.sectbtn+.sectbtn) .btn.sm{padding:5px 9px;font-size:13px}
   /* Left edge beats a ragged right one once the row wraps. */
   .barend{justify-content:flex-start}
 }
 
 @media(max-width:430px){
-  /* Calendar: a month grid gives each day about 47px, so event titles broke mid-word into
-     "Connec t..." and "Lakwin der...". The grid's job on a phone is to show which days carry
-     something; the page already says "Tap a day for the three lists below", and that is where
-     the titles are readable. So each entry becomes a dot in the colour its kind already has.
-     The colours are restated rather than inherited from each kind's left border, so that the
-     dot is a dot and not a border pretending to be one.
-     The cell's aria-label already counts tasks, reminders and money for a screen reader. */
+  /* A month grid gives each day about 47px here, so an entry gets one line of about eight
+     characters - enough to recognise what is there, with the day panel below for the rest.
+     Two lines each would push a three-entry cell past the fold. */
+  .cch{font-size:9.5px;padding:1px 2px;border-left-width:2px}
+  .cch,.cch.tk,.cch.mn{-webkit-line-clamp:1}
   .cd .cmore{padding-left:1px;font-size:10px}
 }
 
