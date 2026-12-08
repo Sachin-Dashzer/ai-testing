@@ -73,7 +73,7 @@ function renderAll() {
   todayF="all";
   const counts={onMe:onMe.length,call:onMe.filter(m=>kindOf(m)==="call").length,effort:onMe.filter(m=>kindOf(m)!=="call").length,pending:W().filter(open).length};
   /* Glance: each number with its list open */
-  const gl={};for(const k of ["","first","wait","send","done"]){glO=k;gl[k]=vGlance()}glO="";
+  const gl={};for(const k of ["","calls","efforts","hold","tasks","money"]){glO=k;gl[k]=vGlance()}glO="calls";
   /* message wording comes from one place: change it and every message changes */
   const before=waLink("Praveen",[M.find(x=>x.id==="c")]).txt;
   CFG.tpl={open:"quick one.",sign:"Thanks."};
@@ -125,7 +125,7 @@ test("Money tasks live on the Money tab and the Calendar, and nowhere else", () 
   for (const [k, h] of Object.entries(R.html))
     if (k !== "vMoney" && k !== "vCal") for (const t of money) assert.ok(!h.includes(t), t + " shows on " + k);
   for (const [f, h] of Object.entries(R.slices)) for (const t of money) assert.ok(!h.includes(t), t + " shows in Today · " + f);
-  for (const [k, h] of Object.entries(R.gl)) for (const t of money) assert.ok(!h.includes(t), t + " shows in Glance · " + (k || "tiles"));
+  for (const [k, h] of Object.entries(R.gl)) if (k !== "money") for (const t of money) assert.ok(!h.includes(t), t + " shows in Glance · " + (k || "tiles"));
   for (const t of money) assert.ok(R.html.vMoney.includes(t), t + " is missing from Money itself");
   assert.match(R.html.vCal, /Explore/, "the Calendar no longer carries the day's money");
 });
@@ -137,13 +137,33 @@ test("Today's All-time pending list holds every open task, not only today's", ()
   assert.equal(rows(R.slices.pending), R.counts.pending, "every open task has a row – team and later ones included");
 });
 
-test("A Glance number opens its own list instead of jumping to Today", () => {
-  const tiles = R.gl[""].split('class="gls"')[1].split("</div>")[0];
-  for (const k of ["first", "wait", "send", "done"]) assert.ok(tiles.includes('data-gl="' + k + '"'), k + " tile");
-  assert.ok(!tiles.includes("data-tab"), "a number still navigates away: " + tiles.slice(0, 160));
-  assert.match(R.gl.done, />Done today<[\s\S]*Filed the EPC appeal/, "the tasks closed today are listed in place");
-  assert.match(R.gl.first, />Do first<[\s\S]*class="mr /, "the do-first tasks are listed in place");
-  assert.ok(R.gl.done.includes('data-gl="done" aria-pressed="true"'), "the open number is marked");
+test("A Glance card opens its own overview instead of jumping away", () => {
+  const cards = R.gl[""].split('class="gls"')[1].split("</div>")[0];
+  for (const k of ["calls", "efforts", "hold", "tasks", "money"]) assert.ok(cards.includes('data-gl="' + k + '"'), k + " card");
+  assert.ok(!cards.includes("data-tab"), "a card still navigates away: " + cards.slice(0, 160));
+  assert.ok(R.gl.tasks.includes('data-gl="tasks" aria-pressed="true"'), "the open card is marked");
+  assert.ok(R.gl[""] === R.gl.calls, "Calls is the card that is open by default");
+});
+
+test("Each Glance overview counts its own work and links out to the page that owns it", () => {
+  // Calls: dated calls listed day by day, each day leading to that day on the Calendar
+  assert.match(R.gl.calls, />Upcoming calls, day by day</, "the day-by-day list");
+  assert.match(R.gl.calls, /data-cald="\d{4}-\d{2}-\d{2}"/, "a day leads to the Calendar");
+  assert.match(R.gl.calls, /data-mek="call"/, "and out to all calls on Me");
+  // Efforts: his own work by area, an area leading to its block
+  assert.match(R.gl.efforts, />Effort by area<[\s\S]*data-blk=/, "an area leads to its block");
+  assert.match(R.gl.efforts, /data-mek="effort"/, "and out to all effort on Me");
+  // Hold
+  assert.match(R.gl.hold, /data-mek="hold"/, "Hold leads to the on-hold list");
+  // Tasks: open / working / closed per person, the person leading to their page
+  assert.match(R.gl.tasks, />Each person – open · working · closed</, "the per-person counts");
+  assert.match(R.gl.tasks, /<b>Praveen<\/b> <small class="hint">\d+ open · \d+ working · \d+ closed/, "Praveen's three counts");
+  assert.match(R.gl.tasks, /data-blk="Praveen"/, "and his name leads to his page");
+  assert.match(R.gl.tasks, /data-tab="people"/, "and out to People");
+  // Money: both directions, out to the Money tab
+  assert.match(R.gl.money, />Whose money</, "the books");
+  assert.match(R.gl.money, /to recover/, "both directions");
+  assert.match(R.gl.money, /data-tab="money"/, "and out to Money");
 });
 
 test("A task row is never clipped", () => {

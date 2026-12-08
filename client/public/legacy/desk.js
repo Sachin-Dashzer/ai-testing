@@ -546,31 +546,117 @@ function remPanel(){
 }
 const toSend=()=>{const un=team().filter(m=>m.sent===false).length;const rq=remQueue();const ri=rq.reduce((s,[,x])=>s+x.length,0);return {un,ri,rp:rq.length,total:un+ri}};
 const doneTodayN=()=>W().filter(m=>m.status==="done"&&String(m.updated||"").slice(0,10)===T).length;
-let glO="";  /* which Glance number is open – its tasks are listed right under the tiles */
+/* ===== Glance =====
+   Five numbers – calls, efforts, hold, tasks, money. Tap one and the panel under it is that
+   number's whole overview, and every row in that panel is also the door into the page that owns
+   the work. Glance keeps no list of its own: Today, Me, People, Calendar and Money are the
+   places, this is the map. */
+let glO="calls";
+/* the three lists the Me page is made of – Glance shows those same counts, never its own arithmetic */
+const meLists=()=>{const all=W().filter(m=>open(m)&&!isTeam(m)&&!isGrowth(m)&&!isPipe(m));
+  const held=all.filter(m=>m.hold||m.wait),act=all.filter(m=>!m.hold&&!m.wait);
+  return {call:act.filter(m=>kindOf(m)==="call"),effort:act.filter(m=>kindOf(m)!=="call"),hold:held}};
+const glSec=(cls,title,n,body)=>`<div class="tsec ${cls}"><div class="tsh"><span>${title}</span><i>${n}</i></div>${body}</div>`;
+const glRow=(attr,lead,cls,text,val)=>`<button class="glr" ${attr}><span class="cd2 ${cls||""}">${lead}</span><span>${text}</span>${val?`<span class="glv">${val}</span>`:""}</button>`;
+const glNum=x=>`<div class="ctot gln">${x.map(([v,l,c])=>`<div><b class="${c||""}">${v}</b><span>${esc(l)}</span></div>`).join("")}</div>`;
+const glBar=x=>`<div class="bar" style="margin:2px 2px 0">${x.map(([a,l])=>`<button class="btn ghost sm" ${a}>${l} ›</button>`).join("")}</div>`;
+const glNone=t=>`<div class="hint" style="padding:6px 2px">${t}</div>`;
+const glPrev=(a,f)=>esc(a.slice(0,2).map(f).join(" · "))+(a.length>2?" …":"");
+/* a date sitting in the task text that was never set on the task – one tap sets them all */
+const glFix=()=>{const x=M.filter(m=>open(m)&&!m.date&&textDate(m));
+  return x.length?glRow('data-fixdates="1"',"fix "+x.length,"w",`Date is in the text but not set <small class="hint">${glPrev(x,m=>m.title.slice(0,24)+" → "+fmtD(textDate(m)))}</small>`):""};
+
+/* Calls: every call that has a date, day by day – a day leads to that day on the Calendar. */
+function glCalls(){
+  const L=meLists().call;
+  const ev=E.filter(e=>e.date>=T&&/call|phone/i.test(String(e.type||"")+" "+String(e.title||"")));
+  const it=[...L.filter(m=>m.date).map(m=>({d:m.date,t:m.title})),...ev.map(e=>({d:e.date,t:(e.time?e.time+" – ":"")+e.title}))];
+  const nd=L.filter(m=>!m.date).sort(ord);
+  const g=[...by(it,x=>x.d)].sort((a,c)=>a[0].localeCompare(c[0]));
+  const lt=it.filter(x=>x.d<T).length,td=it.filter(x=>x.d===T).length,wk=it.filter(x=>x.d>T&&x.d<=addD(T,6)).length;
+  return glNum([[lt,"late",lt?"r":""],[td,"today"],[wk,"next 7 days"],[nd.length,"no date"]])
+  +glSec("c","Upcoming calls, day by day",it.length,g.length
+    ?g.map(([d,x])=>glRow(`data-cald="${d}"`,d<T?"late":d===T?"today":fmtD(d),d<T?"h":d===T?"w":"",`<b>${esc(fmtW(d))}</b> <small class="hint">${glPrev(x,i=>i.t)}</small>`,x.length)).join("")
+    :glNone("No call carries a date yet. Give one a date and the day shows up here."))
+  +(nd.length?glSec("","Calls with no date",nd.length,glFix()+nd.map(m=>glRow(`data-open="${esc(m.id)}"`,m.p==="P1"?"P1":"call",m.p==="P1"?"h":"",`${esc(m.title)} <small class="hint">${esc(m.area||"")}</small>`)).join("")):"")
+  +glBar([['data-mek="call"',"All calls on me"],['data-tab="calendar"',"Calendar"]]);
+}
+
+/* Efforts: his own work, late first, then where it sits – an area leads to that block. */
+function glEfforts(){
+  const L=meLists().effort;
+  const lt=L.filter(late).sort(ord),td=L.filter(m=>m.date===T),wk=L.filter(m=>m.date&&m.date>T&&m.date<=addD(T,6)),nd=L.filter(m=>!m.date);
+  const ar=[...by(L,m=>m.area||"—")].map(([a,x])=>[a,x.sort(ord),x.filter(late).length])
+   .sort((a,c)=>c[2]-a[2]||c[1].length-a[1].length||a[0].localeCompare(c[0]));
+  return glNum([[lt.length,"late",lt.length?"r":""],[td.length,"due today"],[wk.length,"next 7 days"],[nd.length,"no date"]])
+  +(lt.length?glSec("hot","Late – these first",lt.length,lt.map(m=>glRow(`data-open="${esc(m.id)}"`,fmtD(m.date),"h",`${esc(m.title)} <small class="hint">${esc(m.area||"")}</small>`)).join("")):"")
+  +glSec("e","Effort by area",L.length,ar.length
+    ?ar.map(([a,x,l])=>glRow(`data-blk="${esc(a)}"`,l?l+" late":x.length+" open",l?"h":"",`<b>${esc(a)}</b> <small class="hint">${glPrev(x,m=>m.title)}</small>`,x.length)).join("")
+    :glNone("No effort work open."))
+  +(nd.length?glSec("","No date set",nd.length,glFix()+nd.sort(ord).map(m=>glRow(`data-open="${esc(m.id)}"`,m.p==="P1"?"P1":"effort",m.p==="P1"?"h":"",`${esc(m.title)} <small class="hint">${esc(m.area||"")}</small>`)).join("")):"")
+  +glBar([['data-mek="effort"',"All effort on me"],['data-tab="today"',"Today"]]);
+}
+
+/* Hold: not in his hands. What comes back today, who is being waited on, what is parked. */
+function glHold(){
+  const L=meLists().hold;
+  const due=L.filter(m=>m.hold&&m.hold<=T).sort(ord);
+  const ahead=L.filter(m=>m.hold&&m.hold>T).sort((a,c)=>a.hold.localeCompare(c.hold));
+  const byW=[...by(L.filter(m=>m.wait),m=>m.wait)].map(([n,x])=>[n,x.sort(ord)]).sort((a,c)=>c[1].length-a[1].length);
+  return glNum([[due.length,"back today",due.length?"r":""],[ahead.length,"check later"],[byW.length,"waiting on"],[L.length,"on hold"]])
+  +(due.length?glSec("hot","Back in your hands",due.length,due.map(m=>glRow(`data-open="${esc(m.id)}"`,m.hold?"since "+fmtD(m.hold):"waiting","h",`${esc(m.title)}${m.holdWhy?` <small class="hint">${esc(m.holdWhy)}</small>`:""}`)).join("")):"")
+  +(byW.length?glSec("wt","Waiting on someone",byW.reduce((s,[,x])=>s+x.length,0),byW.map(([n,x])=>glRow(`data-blk="${esc(n)}"`,"waiting","w",`<b>${esc(n)}</b> <small class="hint">${glPrev(x,m=>m.title)}</small>`,x.length)).join("")):"")
+  +(ahead.length?glSec("","Parked – check back later",ahead.length,ahead.map(m=>glRow(`data-open="${esc(m.id)}"`,fmtD(m.hold),"",`${esc(m.title)} <small class="hint">${esc(rel(m.hold))}${m.holdWhy?" · "+esc(m.holdWhy):""}</small>`)).join("")):"")
+  +(L.length?"":glNone("Nothing is on hold."))
+  +glBar([['data-mek="hold"',"All on hold"]]);
+}
+
+/* Tasks: the team's work, person by person – open (not sent), working (sent), closed this month.
+   A person leads to that person's own page. */
+function glTasks(){
+  const t=team(),mo=T.slice(0,7);
+  const done=W().filter(m=>m.status==="done"&&isTeam(m)&&String(m.updated||"").slice(0,7)===mo);
+  const ts=toSend(),q=remQueue(),lt=t.filter(late).length;
+  const rows=[...new Set([...t.map(m=>m.with),...done.map(m=>m.with)])]
+   .map(n=>{const x=t.filter(m=>m.with===n).sort(ord);
+     return {n,x,o:x.filter(m=>m.sent===false).length,w:x.filter(m=>m.sent!==false).length,c:done.filter(m=>m.with===n).length,l:x.filter(late).length}})
+   .sort((a,c)=>c.l-a.l||c.o-a.o||c.w-a.w||c.c-a.c);
+  return glNum([[ts.un,"to send",ts.un?"r":""],[t.filter(m=>m.sent!==false).length,"working on it","t"],[lt,"late",lt?"r":""],[done.length,"closed this month","g"]])
+  +(q.length?glSec("hot","To chase now",ts.ri,q.map(([n,x])=>glRow(`data-blk="${esc(n)}"`,"remind "+x.length,"h",`<b>${esc(n)}</b> <small class="hint">${esc(remindedAgo(n))} · ${glPrev(x.sort(ord),m=>m.title)}</small>`)).join("")):"")
+  +glSec("t","Each person – open · working · closed",rows.length,rows.length
+    ?rows.map(r=>glRow(`data-blk="${esc(r.n)}"`,r.l?r.l+" late":r.o?r.o+" new":"on track",r.l?"h":r.o?"w":"t",`<b>${esc(r.n)}</b> <small class="hint">${r.o} open · ${r.w} working · ${r.c} closed${r.x.length?" · "+glPrev(r.x,m=>m.title):""}</small>`,r.x.length)).join("")
+    :glNone("Nothing is with the team."))
+  +glBar([['data-tab="people"',"People – send and chase"],['data-tab="team"',"All team tasks"]]);
+}
+
+/* Money: both directions, whose book it belongs to, and what is already overdue. */
+function glMoney(){
+  const all=M.filter(m=>open(m)&&isMoney(m));
+  const rec=all.filter(m=>!isOut(m)),pay=all.filter(isOut),od=mSrt(all.filter(m=>m.date&&m.date<T));
+  const dn=M.filter(m=>m.status==="done"&&isMoney(m)&&String(m.updated||"").slice(0,7)===T.slice(0,7));
+  const bk=[...by(all,m=>m.book||"Mine – personal")].map(([n,x])=>[n,x.filter(m=>!isOut(m)),x.filter(isOut)])
+   .sort((a,c)=>mSum(c[1])+mSum(c[2])-mSum(a[1])-mSum(a[2]));
+  return glNum([[lakh(mSum(rec)),"to recover · "+rec.length,"r m"],[lakh(mSum(pay)),"to pay out · "+pay.length,"m"],[od.length,"overdue",od.length?"r":""],[lakh(mSum(dn)),"closed this month","g m"]])
+  +(od.length?glSec("hot","Overdue",od.length,od.map(m=>glRow(`data-open="${esc(m.id)}"`,lakh(amtOf(m)),"h",`${esc(m.contact||m.title)} <small class="hint">${esc(fmtD(m.date))} · ${isOut(m)?"to pay":"to recover"}</small>`)).join("")):"")
+  +glSec("","Whose money",bk.length,bk.length
+    ?bk.map(([n,r,p])=>glRow('data-tab="money"',lakh(mSum(r)+mSum(p)),"",`<b>${esc(n)}</b> <small class="hint">${r.length?lakh(mSum(r))+" to recover":""}${r.length&&p.length?" · ":""}${p.length?lakh(mSum(p))+" to pay out":""}</small>`,r.length+p.length)).join("")
+    :glNone("No money entry is open."))
+  +glBar([['data-tab="money"',"Open Money"],['data-tab="calendar"',"Calendar"]]);
+}
+
 function vGlance(){
-  const b=todayBuckets(),ts=toSend(),q=remQueue(),dn=doneTodayN();
-  const ev=E.filter(e=>e.date>=T&&e.date<=addD(T,6)).sort((a,c)=>(a.date+(a.time||"")).localeCompare(c.date+(c.time||"")));
-  const b3=big3(),tp=P.filter(p=>p.date===T&&p.status!=="Posted"),un=team().filter(m=>m.sent===false);
-  const byUn=[...by(un,m=>m.with)];
-  const ndAll=W().filter(m=>open(m)&&!m.date&&!isGrowth(m)&&!isPipe(m)&&!m.recur),ndTxt=ndAll.filter(m=>textDate(m));
-  const nd=ndAll.filter(m=>!textDate(m)).sort((a,c)=>(a.p==="P1"?0:1)-(c.p==="P1"?0:1)||(isTeam(a)?1:0)-(isTeam(c)?1:0));
-  /* Tapping a number shows those tasks here – Today is one tap away, it is not where a number leads. */
-  const GL={first:["Do first",b.first,{area:1,kind:1}],wait:["Waiting on someone else",b.wait,{area:1,note:1}],
-   send:["To send",[...un,...q.flatMap(([,x])=>x)],{who:1,area:1}],done:["Done today",doneToday(),{area:1}]};
-  const g=GL[glO];
-  const glList=g?`<div class="tsec"><div class="tsh"><span>${g[0]}</span><i>${g[1].length}</i></div>${g[1].length?g[1].map(m=>miniRow(m,g[2])).join(""):'<div class="hint" style="margin:6px 2px">Nothing here.</div>'}${glO==="send"?`<button class="lat" data-tab="people">Open People to send ›</button>`:""}</div>`:"";
+  const L=meLists(),t=team(),ts=toSend(),mn=M.filter(m=>open(m)&&isMoney(m));
+  const n=x=>x.filter(late).length;
+  const cards=[
+   ["calls","calls",L.call.length,n(L.call)?"r":"",n(L.call)?n(L.call)+" late":L.call.filter(m=>m.date===T).length+" today"],
+   ["efforts","efforts",L.effort.length,n(L.effort)?"r":"",n(L.effort)?n(L.effort)+" late":L.effort.filter(m=>m.date===T).length+" today"],
+   ["hold","hold",L.hold.length,"",L.hold.filter(m=>m.hold&&m.hold<=T).length+" back today"],
+   ["tasks","tasks",t.length,t.length?"t":"",ts.un+" to send · "+ts.rp+" to chase"],
+   ["money","money",lakh(mSum(mn.filter(m=>!isOut(m)))),"r m",mn.filter(m=>m.date&&m.date<T).length+" overdue"]];
+  const k=glO||"calls",panel={calls:glCalls,efforts:glEfforts,hold:glHold,tasks:glTasks,money:glMoney}[k];
   return `<div class="gl"><div class="glh"><b>${esc(parse(T).toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"short"}))}</b><button class="btn sm" data-tab="today">Open Today</button></div>
-  <div class="gls">${[["first","do first",b.first.length,"r"],["wait","waiting on",b.wait.length,""],["send","to send",ts.total,"t"],["done","done today",dn,"g"]].map(([k,l,n,c])=>`<button data-gl="${k}" aria-pressed="${glO===k}"><b class="${c}">${n}</b><span>${l}${k==="send"?`<br><small>${ts.un} new · ${ts.ri} reminders</small>`:""}</span></button>`).join("")}</div>
-  ${glList}
-  ${b3.length?`<button class="glr" data-tab="pipe"><span class="cd2 w">Big 3</span><span>${b3.filter(x=>x.done).length}/${b3.length} done · ${esc((b3.find(x=>!x.done)||{t:"all done"}).t)}</span></button>`:""}
-  ${tp.map(p=>`<button class="glr" data-post="${esc(p.id)}"><span class="cd2 w">post</span><span>${esc(p.brand)} ${esc(p.channel)} – ${esc(p.title||p.pillar)}</span></button>`).join("")}
-  ${byUn.length||q.length?`<div class="glt">To send</div>`:""}
-  ${byUn.map(([n,x])=>`<button class="glr" data-tab="people"><span class="cd2 h">new ${x.length}</span><span>${esc(n)} – ${esc(x.slice(0,2).map(m=>m.title).join("; "))}${x.length>2?"…":""}</span></button>`).join("")}
-  ${q.map(([n,x])=>`<button class="glr" data-tab="people"><span class="cd2 w">remind ${x.length}</span><span>${esc(n)} · ${esc(remindedAgo(n))}</span></button>`).join("")}
-  ${ev.length?`<div class="glt">Next 7 days</div>`+ev.slice(0,5).map(e=>`<div class="glr"><span class="cd2 ${e.date===T?"h":""}">${e.date===T?"Today":esc(fmtD(e.date))}${e.time?" "+esc(e.time):""}</span><span>${esc(e.title)}</span></div>`).join(""):""}
-  ${b.first.length?`<div class="glt">Do first</div>`+b.first.slice(0,6).map(m=>`<button class="glr" data-open="${esc(m.id)}"><span class="cd2 h">${late(m)?"late":"P1"}</span><span>${esc(m.title)}</span></button>`).join("")+(b.first.length>6?`<button class="lat" data-tab="today">+${b.first.length-6} more on Today</button>`:""):""}
-  ${ndTxt.length?`<button class="glr" data-fixdates="1"><span class="cd2 w">fix ${ndTxt.length}</span><span>Date is in the text but not set: ${esc(ndTxt.slice(0,3).map(m=>m.title.slice(0,28)+" → "+fmtD(textDate(m))).join("; "))}${ndTxt.length>3?"…":""} – tap to set</span></button>`:""}
-  ${nd.length?`<div class="glt">No date set · ${nd.length}</div>`+nd.slice(0,8).map(m=>`<button class="glr" data-open="${esc(m.id)}"><span class="cd2 ${isTeam(m)?"":"w"}">${isTeam(m)?esc(m.with):m.p==="P1"?"P1":"mine"}</span><span>${esc(m.title)} <small class="hint">${esc(m.area||"")}</small></span></button>`).join("")+(nd.length>8?`<button class="lat" data-tab="all">+${nd.length-8} more – see all tasks</button>`:""):""}</div>`;
+  <div class="gls">${cards.map(([c0,l,v,c,s])=>`<button data-gl="${c0}" aria-pressed="${k===c0}"><b class="${c}">${v}</b><span>${l}<br><small>${esc(s)}</small></span></button>`).join("")}</div>
+  ${panel()}</div>`;
 }
 /* ===== Growth: weekly Big 3, scorecard, content calendar, BizFin360 launch, products, pipeline ===== */
 let P=[],gsub="week";
@@ -997,10 +1083,7 @@ async function quickAdd(f){
 }
 let meK="call";
 function vMe(){
-  const all=W().filter(m=>open(m)&&!isTeam(m)&&!isGrowth(m)&&!isPipe(m));
-  const held=all.filter(m=>m.hold||m.wait),act=all.filter(m=>!m.hold&&!m.wait);
-  const c=act.filter(m=>(m.kind||"effort")==="call"),f=act.filter(m=>(m.kind||"effort")!=="call");
-  const lists={call:c,effort:f,hold:held};
+  const lists=meLists(),c=lists.call,f=lists.effort,held=lists.hold;
   const tabsH=[["call","Calls",c],["effort","Effort",f],["hold","On hold",held]].map(([k,l,x])=>`<button data-mek="${k}" aria-pressed="${meK===k}">${l} <b>${x.length}</b></button>`).join("");
   const x=lists[meK]||[];
   const now=x.filter(m=>meK==="hold"||!m.date||m.date<=T).sort(meK==="hold"?(a,b)=>String(a.hold||a.date||"9").localeCompare(String(b.hold||b.date||"9")):ord);
@@ -1608,7 +1691,7 @@ document.addEventListener("click",ev=>{
   if(d.tmp!==undefined)return; /* a team row toggles itself; the toggle listener records it */
   if(d.ccall){d.ccall==="shrink"?shrinkAll():expandAll();render();return}
   if(d.tf){todayF=d.tf;render();return}
-  if(d.gl){glO=glO===d.gl?"":d.gl;render();return}
+  if(d.gl){glO=d.gl;render();return}
   if(b.id==="st_addperson"){const nm=$("#st_newname").value.trim().replace(/\s+/g," ");
     if(!nm){$("#st_newname").focus();return}
     const hit=[...TEAM,...Object.keys(CFG.phones||{})].find(x=>x.toLowerCase()===nm.toLowerCase());
@@ -1636,7 +1719,7 @@ document.addEventListener("click",ev=>{
   if(d.saveph){const inp=document.querySelector('[data-ph="'+CSS.escape(d.saveph)+'"]');let v=inp?inp.value.replace(/\D/g,""):"";if(v.length===10)v="91"+v;if(v)cfgSave({phones:Object.assign({},CFG.phones||{},{[d.saveph]:v})});return}
   if(d.kindsw){const [id,k]=d.kindsw.split("|");const m=M.find(x=>x.id===id);if(m){write("matters",m.id,{kind:k,notes:fmtD(T)+": changed to "+(k==="call"?"call / coordinate":"effort")+(m.notes?"\n"+m.notes:"")},m);toast("Moved to "+(k==="call"?"Call / coordinate":"Effort")+".")}return}
   if(d.addph!==undefined){const [n,id]=d.addph.split("|");phSheet(n,id);return}
-  if(d.mek){meK=d.mek;render();return}
+  if(d.mek){meK=d.mek;if(tab!=="me")tab="me";render();scrollTo(0,0);return}
   if(d.hold){holdSheet(d.hold);return}
   if(d.rpd){const [rid,tid]=d.rpd.split("|");const m=M.find(x=>x.id===tid);const r=RP.find(x=>x.id===rid);if(m&&r){(async()=>{if(!db)return;const now=new Date().toISOString();
       try{await db.collection("matters").doc(m.id).update({status:"done",notes:fmtD(T)+": done – confirmed by "+(r.name||"team")+" on WhatsApp ("+"“"+String(r.text||"").slice(0,80)+"”)"+(m.notes?"\n"+m.notes:""),updated:now});toast("Done: "+m.title);
@@ -1657,7 +1740,7 @@ document.addEventListener("click",ev=>{
   if(d.bcol){sumF.c=d.bcol;render();return}
   if(d.calf){calF=calF===d.calf?"all":d.calf;render();return}
   if(d.calm){if(d.calm==="t"){calM=T.slice(0,7);calD=T}else{const x=parse(calM+"-01");x.setMonth(x.getMonth()+(+d.calm));calM=iso(x).slice(0,7)}render();return}
-  if(d.cald){calD=d.cald;if(calD.slice(0,7)!==calM)calM=calD.slice(0,7);render();const p=$("#dayp");if(p&&innerWidth<900)p.scrollIntoView({behavior:"smooth",block:"start"});return}
+  if(d.cald){calD=d.cald;if(tab!=="calendar")tab="calendar";if(calD.slice(0,7)!==calM)calM=calD.slice(0,7);render();const p=$("#dayp");if(p&&innerWidth<900)p.scrollIntoView({behavior:"smooth",block:"start"});return}
   if(d.blk!==undefined){if(!d.blk)shrinkAll();blk=d.blk;if(tab!=="blocks")tab="blocks";render();scrollTo(0,0);return}
   if(d.editblocks){blocksEditor();return}
   if(d.addmode){addSheet(d.addmode);return}
