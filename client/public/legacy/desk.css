@@ -195,7 +195,21 @@ body.selecting .fab{display:none}
 .wr .ee{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wr .ee.no{color:var(--muted)}
 .wr .cc3{display:flex;gap:4px;font:600 13px var(--mono)}.wr .cc3 span{border-radius:6px;padding:1px 6px;background:var(--bg)}
 .wr.today{border-color:var(--accent)}
-@media(max-width:600px){.cd{min-height:78px}.cch{font-size:10px}.cch.tk{-webkit-line-clamp:2}.calh b{min-width:110px;font-size:18px}.wr{grid-template-columns:72px minmax(0,1fr) auto}}
+@media(max-width:600px){.calh b{min-width:110px;font-size:18px}.wr{grid-template-columns:72px minmax(0,1fr) auto}
+  /* A day cell is about 77px here and under, too narrow for any title: each entry is a dot in
+     its kind's colour, and the day panel below carries the words. The cell's aria-label
+     already counts its tasks, reminders and money for a screen reader. */
+  .cd{flex-flow:row wrap;align-content:flex-start;align-items:center;gap:4px;min-height:56px;padding:5px 3px}
+  .cd .n{flex:0 0 100%}
+  .cd .cch{flex:none;width:9px;height:9px;min-height:0;padding:0;font-size:0;line-height:0;
+    border:0;border-radius:50%;overflow:hidden;background:var(--accent)}
+  .cd .cch.hr{background:#5B3FB5}
+  .cd .cch.vi,.cd .cch.mn{background:var(--team)}
+  .cd .cch.tk{background:var(--muted)}
+  .cd .cch.tk.l{background:var(--bad)}
+  /* Say the whole thing over two lines instead of cutting it off at one. */
+  .wr .ee{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:clip}
+}
 .brd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
 .bcol{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .bcol.c{border-top-color:var(--call)}.bcol.e{border-top-color:var(--effort)}.bcol.t{border-top-color:var(--team)}
@@ -499,9 +513,13 @@ details.more summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--m
   /* Four 28px round actions held ~150px of a 390px row, so titles broke to three lines and the
      chips under them orphaned. The title now takes the full width and the actions sit on their
      own line, thumb-side. Only the stacked lists, which already size to their content. */
-  .tsec .mr.hasact,.ccb .mr.hasact,.pc .mr.hasact{grid-template-columns:26px minmax(0,1fr)}
-  .tsec .mr.hasact>.mb,.ccb .mr.hasact>.mb,.pc .mr.hasact>.mb{padding-bottom:1px}
-  .tsec .mr.hasact>.ibs,.ccb .mr.hasact>.ibs,.pc .mr.hasact>.ibs{grid-column:2;justify-self:end;gap:10px;padding:0 4px 5px 0}
+  .mr.hasact{grid-template-columns:26px minmax(0,1fr)}
+  .mr.hasact>.mb{padding-bottom:1px}
+  .mr.hasact>.ibs{grid-column:2;justify-self:end;gap:10px;padding:0 4px 5px 0}
+  /* Except the two lists that are deliberately one fixed-height line: the full list and the
+     board column clip to 46px, so a second row would be cut off rather than shown. */
+  .fl .mr.hasact,.bsc .mr.hasact{grid-template-columns:26px minmax(0,1fr) auto}
+  .fl .mr.hasact>.ibs,.bsc .mr.hasact>.ibs{grid-column:auto;justify-self:auto;padding:0 4px}
 }
 
 /* ===== The other pages on a phone =====
@@ -528,14 +546,6 @@ details.more summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--m
      The colours are restated rather than inherited from each kind's left border, so that the
      dot is a dot and not a border pretending to be one.
      The cell's aria-label already counts tasks, reminders and money for a screen reader. */
-  .cd{flex-flow:row wrap;align-content:flex-start;align-items:center;gap:4px;min-height:56px;padding:5px 3px}
-  .cd .n{flex:0 0 100%}
-  .cd .cch{flex:none;width:9px;height:9px;min-height:0;padding:0;font-size:0;line-height:0;
-    border:0;border-radius:50%;overflow:hidden;background:var(--accent)}
-  .cd .cch.hr{background:#5B3FB5}
-  .cd .cch.vi,.cd .cch.mn{background:var(--team)}
-  .cd .cch.tk{background:var(--muted)}
-  .cd .cch.tk.l{background:var(--bad)}
   .cd .cmore{padding-left:1px;font-size:10px}
 }
 
