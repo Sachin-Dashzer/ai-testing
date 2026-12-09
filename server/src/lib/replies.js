@@ -249,7 +249,15 @@ async function onPartial(reply, codes) {
     [`*${reply.name}*: 🟡 Partially done`, ...tasks.filter((t) => done.includes(t.code)).map((t) => `✅ Done – ${t.code} ${t.title}`), ...left.map((t) => `⏳ Still open – ${t.code} ${t.title}`)],
     { kind: "done", who: reply.name, title: `${reply.name} – ${done.length} of ${tasks.length} done` }
   );
-  if (waReady()) sendText(reply.phone, `Thanks ${reply.name} Ji – ${done.length} marked done${left.length ? `, ${left.length} still open` : ""}.`).catch(() => {});
+  // Next step: one remark covering everything still open, saved on each of them (onReason)
+  if (left.length) await store.set(AWAIT, reply.phone, { mode: "reason", codes: left.map((t) => t.code), at: new Date().toISOString() });
+  if (waReady())
+    sendText(
+      reply.phone,
+      left.length
+        ? `Thanks ${reply.name} Ji – ${done.length} marked done.\n\nWhat is the status of the remaining ${left.length}? Reply in one message – it is saved as a remark on all of them.\n\n${numbered(left)}`
+        : `Thanks ${reply.name} Ji – ${done.length} marked done.`
+    ).catch(() => {});
   return { outcome: cfg.autoClose ? "closed" : "review", codes: closed };
 }
 
@@ -258,7 +266,7 @@ async function onReason(reply, codes) {
   const tasks = await tasksList(codes);
   for (const t of tasks) await noteTask(t.code, `${reply.name}: ${reply.text}`);
   await finish(reply, "noted", codes);
-  await tellOwner([`*${reply.name}* – why not done (${tasks.length}):\n“${reply.text}”`], { kind: "remark", who: reply.name, title: `${reply.name} – reason for not done` });
+  await tellOwner([`*${reply.name}* – on the ${tasks.length} still open:\n“${reply.text}”`, ...tasks.map((t) => `• ${t.code} ${t.title}`)], { kind: "remark", who: reply.name, title: `${reply.name} – remark on ${tasks.length} open` });
   if (waReady()) sendText(reply.phone, "Thanks – sent to Ankit.").catch(() => {});
   return { outcome: "noted", codes };
 }

@@ -63,6 +63,21 @@ test("unclear reply goes to Replies to check with candidates", async () => {
   assert.deepEqual(rp[0].data.codes, ["T101", "T103"]);
 });
 
+test("Partially Done: numbers close those tasks, then one remark lands on the rest", async () => {
+  const bulk = { id: "w4", from: "918766336592", type: "interactive", interactive: { button_reply: { id: "bk:LIST1ID:part", title: "Partially Done" } }, timestamp: "1795750000" };
+  for (const [no, title] of [[110, "GST filing"], [111, "Vendor agreement"]]) await store.set("matters", "k" + no, { no, title, with: "Shalu", status: "open", notes: "" });
+  Outbox.findById = () => ({ lean: () => ({ catch: async () => ({ _id: "LIST1ID", taskCodes: ["T101", "T110", "T111"] }) }) });
+  assert.deepEqual((await processReply(await storeInbound(bulk))).outcome, "noted");
+
+  const which = await processReply(await storeInbound(msg("w5", "1 done")));
+  assert.deepEqual(which, { outcome: "closed", codes: ["T101"] });
+
+  const remark = await processReply(await storeInbound(msg("w6", "client has not shared the figures, by Friday")));
+  assert.deepEqual(remark, { outcome: "noted", codes: ["T110", "T111"] });
+  for (const k of ["k110", "k111"]) assert.match((await store.get("matters", k)).data.notes, /client has not shared the figures, by Friday/);
+  assert.equal((await store.get("matters", "k110")).data.status, "open");
+});
+
 test("same webhook delivered twice is stored once", async () => {
   assert.equal(await storeInbound(msg("w1", "1 and 3 done sir", "wamid.LIST1")), null);
 });
